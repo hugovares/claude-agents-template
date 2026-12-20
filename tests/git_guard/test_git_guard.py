@@ -1,4 +1,4 @@
-"""commit-guard.sh, called as Claude Code calls it: JSON on stdin, exit 2 blocks."""
+"""git-guard.sh, called as Claude Code calls it: JSON on stdin, exit 2 blocks."""
 import json
 import subprocess
 from pathlib import Path
@@ -6,9 +6,9 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-HOOK = REPO_ROOT / ".claude" / "hooks" / "commit-guard.sh"
+HOOK = REPO_ROOT / ".claude" / "hooks" / "git-guard.sh"
 INSTALL = REPO_ROOT / "scripts" / "install.sh"
-GUARD_COMMAND = '"$CLAUDE_PROJECT_DIR"/.claude/hooks/commit-guard.sh'
+GUARD_COMMAND = '"$CLAUDE_PROJECT_DIR"/.claude/hooks/git-guard.sh'
 
 
 def make_repo(path: Path, branch: str) -> Path:
@@ -212,4 +212,129 @@ def test_install_twice_keeps_project_hook_and_registers_guard_once(tmp_path):
     assert commands.count(GUARD_COMMAND) == 1
     assert own_hook in settings["hooks"]["PreToolUse"]
     assert "Bash(git commit *)" not in settings["permissions"]["deny"]  # template no longer adds it
-    assert (tmp_path / ".claude" / "hooks" / "commit-guard.sh").stat().st_mode & 0o111
+    assert (tmp_path / ".claude" / "hooks" / "git-guard.sh").stat().st_mode & 0o111
+
+
+# ---------- commands that used to slip past the hook ----------
+
+@pytest.mark.parametrize("command,fragment", [
+    ("git pull", "git pull is blocked"),
+    ("git reset --hard HEAD~1", "git reset --hard/--soft/--keep/--merge blocked"),
+    ("git branch -D main", "git branch -f/-d/-D/-m/-M/-c/-C is blocked"),
+    ("git worktree add ../x main", "git worktree add is blocked"),
+    ("gh api -X DELETE repos/o/r", "gh api with method DELETE is blocked"),
+])
+def test_previously_missed_commands_are_blocked_on_main(main_repo, command, fragment):
+    assert_blocked(guard(command, main_repo), fragment)
+
+
+@pytest.mark.parametrize("command,fragment", [
+    ("git -C . pull --rebase", "git pull is blocked"),
+    ("git commit-tree HEAD^{tree} -m x", "git commit-tree is blocked"),
+    ("git update-ref refs/heads/main HEAD", "git update-ref is blocked"),
+    ("git symbolic-ref HEAD refs/heads/main", "git symbolic-ref (write) is blocked"),
+    ("git symbolic-ref -m why HEAD refs/heads/main", "git symbolic-ref (write) is blocked"),
+    ("git symbolic-ref -d HEAD", "git symbolic-ref (write) is blocked"),
+    ("git branch -f main HEAD", "git branch -f/-d"),
+    ("git branch --delete old", "git branch -f/-d"),
+    ("git branch -m old new", "git branch -f/-d"),
+    ("git branch -C a b", "git branch -f/-d"),
+    ("git branch -vD old", "git branch -f/-d"),
+    ("gh repo sync", "gh repo sync is blocked"),
+    ("gh api -f x=y repos/o/r", "gh api with method POST is blocked"),
+    ("gh api --input body.json repos/o/r", "gh api with method POST is blocked"),
+    ("gh api --method=patch repos/o/r", "gh api with method PATCH is blocked"),
+    ("gh api -XPUT repos/o/r", "gh api with method PUT is blocked"),
+    ("git add x\ngh pr create --fill", "gh pr create is blocked"),
+])
+def test_new_human_only_commands_are_blocked_on_agent_branch(agent_repo, command, fragment):
+    assert_blocked(guard(command, agent_repo), fragment)
+
+
+@pytest.mark.parametrize("command", [
+    "git cherry-pick abc123",
+    "git revert --no-edit HEAD",
+    "git am 0001-fix.patch",
+    "git reset --soft HEAD~1",
+])
+def test_agent_branch_only_commands_are_blocked_on_main(main_repo, command):
+    assert_blocked(guard(command, main_repo), "current branch is 'main'", "agent/*")
+
+
+@pytest.mark.parametrize("command", [
+    "git reset --hard HEAD~1",
+    "git reset --keep HEAD~1",
+    "git cherry-pick abc123",
+    "git revert --no-edit HEAD",
+    "git am 0001-fix.patch",
+])
+def test_agent_branch_only_commands_are_allowed_on_agent_branch(agent_repo, command):
+    assert_allowed(guard(command, agent_repo))
+
+
+@pytest.mark.parametrize("command", [
+    "git reset",
+    "git reset -- src/app.py",
+    "git reset HEAD src/app.py",
+    "git branch",
+    "git branch -a --list",
+    "git branch new-feature",
+    "git branch --show-current",
+    "git worktree list",
+    "git symbolic-ref --short -q HEAD",
+    "gh api repos/o/r",
+    "gh api -X GET -f x=y repos/o/r",
+    "gh api --paginate -H 'Accept: application/json' repos/o/r/pulls",
+    "echo 'the amount is high, though'",
+    "curl -s https://github.com/o/r",
+])
+def test_reading_forms_are_allowed_on_main(main_repo, command):
+    assert_allowed(guard(command, main_repo))
+
+
+# ---------- heredocs ----------
+
+def test_heredoc_body_written_with_cat_is_data(main_repo):
+    command = "cat > notes.md <<'EOF'\nDon't run git push here.\nEOF"
+    assert_allowed(guard(command, main_repo))
+
+
+@pytest.mark.parametrize("command", [
+    "cat <<EOF > notes.md\ngit commit -m wip\nEOF",
+    "cat > notes.md <<-\"EOF\"\n\tgit push\n\tEOF",
+    'git commit -m "$(cat <<\'EOF\'\nfeat: don\'t push yet\nEOF\n)"',
+])
+def test_heredoc_variants_are_data(agent_repo, command):
+    assert_allowed(guard(command, agent_repo))
+
+
+@pytest.mark.parametrize("command", [
+    "bash <<EOF\ngit push\nEOF",
+    "sh -s <<'EOF'\ngit -C . push\nEOF",
+])
+def test_heredoc_fed_to_a_shell_is_parsed(agent_repo, command):
+    assert_blocked(guard(command, agent_repo), "git push is blocked")
+
+
+def test_command_after_heredoc_is_still_parsed(agent_repo):
+    assert_blocked(guard("cat > n.md <<'EOF'\ntext\nEOF\ngit push", agent_repo), "git push is blocked")
+
+
+# ---------- install.sh replaces the old commit-guard registration ----------
+
+def test_install_twice_replaces_commit_guard_with_git_guard(tmp_path):
+    hooks_dir = tmp_path / ".claude" / "hooks"
+    hooks_dir.mkdir(parents=True)
+    (hooks_dir / "commit-guard.sh").write_text("#!/bin/sh\n", encoding="utf-8")
+    own_hook = {"matcher": "Write", "hooks": [{"type": "command", "command": "./format.sh"}]}
+    old_guard = {"matcher": "Bash", "hooks": [
+        {"type": "command", "command": '"$CLAUDE_PROJECT_DIR"/.claude/hooks/commit-guard.sh'}]}
+    (tmp_path / ".claude" / "settings.json").write_text(
+        json.dumps({"hooks": {"PreToolUse": [own_hook, old_guard]}}), encoding="utf-8")
+    for _ in range(2):
+        subprocess.run(["bash", str(INSTALL), str(tmp_path)], check=True, capture_output=True)
+    text = (tmp_path / ".claude" / "settings.json").read_text(encoding="utf-8")
+    commands = [h["command"] for g in json.loads(text)["hooks"]["PreToolUse"] for h in g["hooks"]]
+    assert commands == ["./format.sh", GUARD_COMMAND]
+    assert "commit-guard" not in text
+    assert not (hooks_dir / "commit-guard.sh").exists()

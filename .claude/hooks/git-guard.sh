@@ -1,11 +1,16 @@
 #!/usr/bin/env bash
-# PreToolUse hook for the Bash tool: lets agents make checkpoint commits only on
-# agent/* branches (created by the human), and blocks commits that rewrite
-# history or skip git hooks on every branch. It also blocks the human-only
-# commands (git push/checkout/switch/merge/rebase, gh pr create/merge, gh release
-# create) in every form the parser recognizes — permissions.deny only matches the
-# literal text `git push ...`, so `git -C . push` or `cd x && git push` slip past it. Exit 2 blocks the tool call; the
-# message on stderr goes back to the agent. Silent (exit 0) when it allows.
+# PreToolUse hook for the Bash tool (git-guard, formerly commit-guard). Policies (POLICIES below):
+# - agent/* branches only (created by the human): git commit, cherry-pick, revert, am, and
+#   reset --hard/--soft/--keep/--merge. commit --amend, -n/--no-verify and -c core.hooksPath
+#   are blocked on every branch.
+# - human-only, on every branch: git push/checkout/switch/merge/rebase/pull, worktree add,
+#   commit-tree, update-ref, symbolic-ref that writes (two args or -d), branch -f/-d/-D/-m/-M/
+#   -c/-C; gh pr create/merge, gh release create, gh repo sync, and gh api with a write method
+#   (-X POST/PUT/PATCH/DELETE, or -f/-F/--field/--raw-field/--input without -X GET).
+# Human-only commands are caught in every form the parser recognizes — permissions.deny only
+# matches the literal text `git push ...`, so `git -C . push` or `cd x && git push` slip past
+# it. Exit 2 blocks the tool call; the message on stderr goes back to the agent. Silent (exit
+# 0) when it allows.
 #
 # Threat model: a cooperative agent that can make mistakes, not an attacker.
 # This is defense in depth next to permissions.deny — not a security boundary.
@@ -18,35 +23,40 @@
 # (VAR=x, env, command, exec, nohup, time, sudo, nice, timeout N); bash/sh/zsh -c
 # "...", eval "...", $( ... ) and backticks, parsed recursively; abbreviated
 # long options (--amen, --no-ver); short-flag clusters (-an, -anm "msg") without
-# mistaking option values (-m "-n") for flags.
+# mistaking option values (-m "-n") for flags. Heredoc bodies (<<EOF, <<-EOF, <<'EOF',
+# <<"EOF") are data and are dropped before parsing — unless the heredoc feeds bash/sh/zsh
+# without -c, whose body is commands and is parsed.
 # Blocks when the branch can't be determined: detached HEAD, not a git repo,
 # --git-dir/--work-tree, GIT_DIR=/GIT_WORK_TREE=, a path with $VAR, an
-# unparseable command (e.g. unbalanced quotes) that mentions git and commit.
+# unparseable command (e.g. unbalanced quotes) that mentions git and a guarded name.
 #
 # Known limitations (NOT recognized):
 # - runtime indirection: scripts (./save.sh, make commit, npm scripts), shell
 #   functions and aliases, variables (G=git; $G commit), xargs building the
 #   command, other languages calling git (python -c "subprocess...", node -e);
-# - git aliases (git ci with alias.ci=commit);
-# - plumbing that creates commits without `git commit` (commit-tree + update-ref);
-# - other commit-creating commands: cherry-pick, revert, am, stash;
-# - known false positive: heredoc text is parsed as commands, so a heredoc that
-#   contains "git commit" is blocked when the branch is not agent/*.
+# - git and gh aliases (git ci with alias.ci=commit);
+# - abbreviated long options for branch/reset (--dele, --har); commit's are recognized;
+# - git reset <commit> without a mode (mixed) is allowed: it is local and the reflog
+#   recovers it; git stash has no policy;
+# - a heredoc piped into a shell (cat <<EOF | bash): its body is dropped as data;
+# - gh: only `gh <group> <command>` and `gh api` with flags before/between them.
 #
-# - gh: only `gh <group> <command>` with flags before/between them; gh aliases
-#   and `gh api` calls are not recognized.
-#
-# To guard more git subcommands later, add an entry to POLICIES below and the
-# subcommand name to the fast-path pattern; the parser stays as is.
+# To guard more subcommands later, add an entry to POLICIES below and the name to
+# the fast-path pattern; the parser stays as is.
 set -uo pipefail
 
 input="$(cat)"
 
-# Fast path: no subcommand guarded by POLICIES appears anywhere -> allow, no python.
-case "$input" in
-  *commit*|*push*|*checkout*|*switch*|*merge*|*rebase*|*gh*) ;;
-  *) exit 0 ;;
-esac
+# Fast path: no name guarded by POLICIES appears anywhere -> allow, no python.
+# `am` and `gh` are short enough to sit inside ordinary words ("amount", "though"), so they
+# must stand alone: am after whitespace; gh at the start, after a separator, a path `/` or an
+# escaped JSON newline/tab (\n, \t); both followed by whitespace, a quote, a backslash or the end.
+re_names='commit|push|checkout|switch|merge|rebase|pull|worktree|update-ref|symbolic-ref|branch|reset|cherry-pick|revert'
+re_am='[[:space:]]am([[:space:]"\\]|$)'
+re_gh='(^|[[:space:]"/;&|(`]|\\[nt])gh([[:space:]"\\]|$)'
+if ! [[ $input =~ $re_names || $input =~ $re_am || $input =~ $re_gh ]]; then
+  exit 0
+fi
 
 HOOK_INPUT="$input" exec python3 - <<'PYEOF'
 from __future__ import annotations
@@ -95,7 +105,7 @@ def branch_of(repo_dir: str) -> tuple[str | None, str | None]:
     return ref.stdout.strip(), None
 
 
-def require_agent_branch(call: GitCall, action: str) -> list[str]:
+def require_agent_branch(call: GitCall, action: str, verb: str = "commit") -> list[str]:
     if call.repo_error:
         return [f"{action} blocked: {call.repo_error}, so the branch can't be determined. "
                 f"{action} is only allowed on {AGENT_BRANCHES} branches."]
@@ -104,8 +114,30 @@ def require_agent_branch(call: GitCall, action: str) -> list[str]:
         return [f"{action} blocked: {error}. {action} is only allowed on {AGENT_BRANCHES} branches."]
     if not (fnmatch.fnmatchcase(branch, AGENT_BRANCHES) and branch != "agent/"):
         return [f"{action} blocked: the current branch is '{branch}' ({call.repo_dir}). "
-                f"Agents may only commit on {AGENT_BRANCHES} branches created by the human."]
+                f"Agents may only {verb} on {AGENT_BRANCHES} branches created by the human."]
     return []
+
+
+def has_option(args: list[str], shorts: str, longs: set[str], short_with_value: str = "") -> bool:
+    """Any of the options before `--`: long names exact (--x, --x=v); short flags also in clusters (-Df)."""
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        i += 1
+        if arg == "--":
+            break
+        if arg.startswith("--"):
+            if arg[2:].partition("=")[0] in longs:
+                return True
+        elif arg.startswith("-") and len(arg) > 1:
+            for pos, ch in enumerate(arg[1:], start=1):
+                if ch in shorts:
+                    return True
+                if ch in short_with_value:
+                    if pos == len(arg) - 1:
+                        i += 1  # value is the next word
+                    break
+    return False
 
 
 COMMIT_LONG_WITH_VALUE = ["message", "file", "author", "date", "reuse-message", "reedit-message",
@@ -165,12 +197,97 @@ def human_only(command: str) -> Callable[[GitCall], list[str]]:
     return policy
 
 
-HUMAN_ONLY = ["push", "checkout", "switch", "merge", "rebase"]
-HUMAN_ONLY_GH = ["gh pr create", "gh pr merge", "gh release create"]
+def agent_branch_only(action: str) -> Callable[[GitCall], list[str]]:
+    return lambda call: require_agent_branch(call, action, verb=f"run {action}")
+
+
+BRANCH_WRITE = "git branch -f/-d/-D/-m/-M/-c/-C"
+
+
+def branch_policy(call: GitCall) -> list[str]:
+    """Listing and `git branch <name>` are fine; deleting, renaming, copying or forcing is not."""
+    if has_option(call.args, "dDfmMcC", {"force", "delete", "move", "copy"}, short_with_value="u"):
+        return human_only(BRANCH_WRITE)(call)
+    return []
+
+
+def worktree_policy(call: GitCall) -> list[str]:
+    sub = next((a for a in call.args if not a.startswith("-")), None)
+    return human_only("git worktree add")(call) if sub == "add" else []
+
+
+def symbolic_ref_policy(call: GitCall) -> list[str]:
+    """Reading (`symbolic-ref HEAD`) is fine; setting (two arguments) or deleting (-d) is not."""
+    positional, i = 0, 0
+    while i < len(call.args):
+        arg = call.args[i]
+        i += 1
+        if arg == "-m":
+            i += 1  # reason
+        elif not arg.startswith("-"):
+            positional += 1
+    if positional >= 2 or has_option(call.args, "d", {"delete"}, short_with_value="m"):
+        return human_only("git symbolic-ref (write)")(call)
+    return []
+
+
+RESET_MODES = {"hard", "soft", "keep", "merge"}
+RESET_ACTION = "git reset --hard/--soft/--keep/--merge"
+
+
+def reset_policy(call: GitCall) -> list[str]:
+    """Plain `git reset [<commit>] [-- <path>]` (mixed) only touches the index: allowed."""
+    if has_option(call.args, "", RESET_MODES):
+        return agent_branch_only(RESET_ACTION)(call)
+    return []
+
+
+GH_API_WRITE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+GH_API_BODY_OPTS = {"-f", "-F", "--field", "--raw-field", "--input"}
+GH_API_OPTS_WITH_VALUE = {"-X", "--method", "-H", "--header", "-q", "--jq", "-t", "--template",
+                          "-p", "--preview", "--cache", "--hostname", *GH_API_BODY_OPTS}
+
+
+def gh_api_method(args: list[str]) -> str:
+    """The HTTP method gh will use: -X/--method, else POST when a field/body is given, else GET."""
+    method, has_body, i = None, False, 0
+    while i < len(args):
+        arg = args[i]
+        i += 1
+        name, attached, value = arg, False, ""
+        if arg.startswith("--"):
+            name, eq, value = arg.partition("=")
+            attached = bool(eq)
+        elif arg[:2] in ("-X", "-f", "-F") and len(arg) > 2:
+            name, attached, value = arg[:2], True, arg[2:]
+        if name in GH_API_OPTS_WITH_VALUE and not attached:
+            value = args[i] if i < len(args) else ""
+            i += 1
+        if name in ("-X", "--method"):
+            method = value.upper()
+        elif name in GH_API_BODY_OPTS:
+            has_body = True
+    return method or ("POST" if has_body else "GET")
+
+
+def gh_api_policy(call: GitCall) -> list[str]:
+    method = gh_api_method(call.args)
+    return human_only(f"gh api with method {method}")(call) if method in GH_API_WRITE_METHODS else []
+
+
+HUMAN_ONLY = ["push", "checkout", "switch", "merge", "rebase", "pull", "commit-tree", "update-ref"]
+HUMAN_ONLY_GH = ["gh pr create", "gh pr merge", "gh release create", "gh repo sync"]
+AGENT_BRANCH_ONLY = ["cherry-pick", "revert", "am"]
 
 POLICIES: dict[str, Callable[[GitCall], list[str]]] = {
     "commit": commit_policy,
+    "branch": branch_policy,
+    "worktree": worktree_policy,
+    "symbolic-ref": symbolic_ref_policy,
+    "reset": reset_policy,
+    "gh api": gh_api_policy,
     **{sub: human_only(f"git {sub}") for sub in HUMAN_ONLY},
+    **{sub: agent_branch_only(f"git {sub}") for sub in AGENT_BRANCH_ONLY},
     **{cmd: human_only(cmd) for cmd in HUMAN_ONLY_GH},
 }
 
@@ -209,6 +326,40 @@ def substitutions(command: str) -> list[str]:
         else:
             i += 1
     return inner
+
+
+HEREDOC_RE = re.compile(r"(?<!<)<<(?!<)(-?)[ \t]*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\2")
+
+
+def heredoc_feeds_shell(before: str) -> bool:
+    """Whether the command receiving a heredoc is bash/sh/zsh without -c: then its body is commands."""
+    text = re.split(r"[;&|(){}`]", before)[-1]
+    try:
+        words, _ = strip_prefixes(shlex.split(text))
+    except ValueError:
+        return True  # can't tell: keep the body and parse it, as before
+    return bool(words) and words[0] in SHELLS and not any(
+        w.startswith("-") and "c" in w[1:] for w in words[1:])
+
+
+def strip_heredocs(command: str) -> str:
+    """Drop heredoc bodies (data, not commands) unless a shell reads them. No end delimiter: unchanged."""
+    lines = command.split("\n")
+    out, i = [], 0
+    while i < len(lines):
+        line = lines[i]
+        i += 1
+        out.append(line)
+        for m in HEREDOC_RE.finditer(line):
+            strip_tabs, delimiter = m.group(1) == "-", m.group(3)
+            end = next((j for j in range(i, len(lines))
+                        if (lines[j].lstrip("\t") if strip_tabs else lines[j]) == delimiter), None)
+            if end is None:
+                break
+            if heredoc_feeds_shell(line[:m.start()]):
+                out.extend(lines[i:end + 1])
+            i = end + 1
+    return "\n".join(out)
 
 
 def tokenize(command: str) -> list[str]:
@@ -278,6 +429,8 @@ def parse_gh(words: list[str], cwd: str | None) -> GitCall | None:
             continue
         if not w.startswith("-"):
             positional.append(w)
+            if positional == ["api"]:  # `gh api [flags] <endpoint>`: its policy reads every arg
+                return GitCall("gh api", words[i + 1:], {}, cwd)
         i += 1
     if len(positional) < 2:
         return None
@@ -320,6 +473,7 @@ def find_git_calls(command: str, cwd: str | None, depth: int = 0) -> list[GitCal
     if depth > 5:
         return []
     calls: list[GitCall] = []
+    command = strip_heredocs(command)
     for inner in substitutions(command):
         calls += find_git_calls(inner, cwd, depth + 1)
     dir_stack: list[str | None] = []
@@ -370,8 +524,9 @@ def main() -> int:
     try:
         calls = find_git_calls(command, cwd)
     except ValueError as exc:  # shlex: unbalanced quotes and the like
-        if re.search(r"\bg(it|h)\b", command) and any(re.search(rf"\b{s}\b", command) for s in POLICIES):
-            print(f"commit-guard: blocked — could not parse the command ({exc}) and it mentions a "
+        text = strip_heredocs(command)
+        if re.search(r"\bg(it|h)\b", text) and any(re.search(rf"\b{s}\b", text) for s in POLICIES):
+            print(f"git-guard: blocked — could not parse the command ({exc}) and it mentions a "
                   f"guarded git subcommand. Rewrite it so it parses.", file=sys.stderr)
             return 2
         return 0
@@ -381,7 +536,7 @@ def main() -> int:
             if p not in problems:
                 problems.append(p)
     if problems:
-        print("commit-guard: " + "\ncommit-guard: ".join(problems), file=sys.stderr)
+        print("git-guard: " + "\ngit-guard: ".join(problems), file=sys.stderr)
         return 2
     return 0
 

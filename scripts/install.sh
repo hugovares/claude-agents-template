@@ -17,7 +17,8 @@ mkdir -p "$TARGET_DIR/.claude"
 cp -R "$SCRIPT_DIR/.claude/agents" "$TARGET_DIR/.claude/"
 cp -R "$SCRIPT_DIR/.claude/hooks" "$TARGET_DIR/.claude/"
 cp -R "$SCRIPT_DIR/.claude/skills" "$TARGET_DIR/.claude/"
-chmod +x "$TARGET_DIR/.claude/hooks/commit-guard.sh"
+rm -f "$TARGET_DIR/.claude/hooks/commit-guard.sh"  # renamed to git-guard.sh
+chmod +x "$TARGET_DIR/.claude/hooks/git-guard.sh"
 echo "  - copied .claude/agents/, .claude/hooks/, and .claude/skills/ (always overwritten — these are template-owned, no per-project state lives in them)"
 echo "  - the local test-gate hook is inert until devops-secops-engineer wires it up (asks once, see CONTEXT.md §6)"
 echo "  - this template does not create a CI/CD pipeline — it assumes your project already has one"
@@ -38,6 +39,13 @@ for key in ("ask", "deny", "allow"):
     for entry in template_list:
         if entry not in target_list:
             target_list.append(entry)
+# The guard hook was renamed commit-guard.sh -> git-guard.sh: drop the old registration.
+def without_old_guard(group):
+    hooks = group.get("hooks", [])
+    kept = [h for h in hooks if "commit-guard.sh" not in str(h.get("command", ""))]
+    return group if len(kept) == len(hooks) else ({**group, "hooks": kept} if kept else None)
+for groups in target.get("hooks", {}).values():
+    groups[:] = [g for g in map(without_old_guard, groups) if g is not None]
 # Hooks: add each template hook command once per event; never touch the project's own hooks.
 for event, template_groups in template.get("hooks", {}).items():
     target_groups = target.setdefault("hooks", {}).setdefault(event, [])
