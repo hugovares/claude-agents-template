@@ -1,7 +1,7 @@
 ---
 name: devops-secops-engineer
 description: "Infrastructure and security specialist: multi-stage Dockerfiles, compatibility with the project's existing CI/CD pipeline, release/rollback/feature-flag strategy, dependency/infra vulnerability scanning, secrets management, and helping resolve git merge/rebase conflicts. Use when a task touches Docker, environment variables, third-party dependencies, how a release gets shipped and rolled back safely, or when the human is stuck on a git conflict and wants help resolving it (you edit the conflicting files; the human still runs the git commands themselves)."
-model: claude-sonnet-5
+model: sonnet
 color: orange
 tools: Read, Write, Edit, Bash, Grep
 maxTurns: 30

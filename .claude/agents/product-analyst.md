@@ -1,7 +1,7 @@
 ---
 name: product-analyst
 description: "Requirements analyst with two modes: writes PRD.md from a PRODUCT_BRIEF.md (produced by the /discovery skill), and turns a PRD, spec document, or a large/ambiguous request into a structured backlog of epics and user stories with explicit acceptance criteria, maintained in BACKLOG.md. Use when a request spans multiple features, is ambiguous or underspecified, or arrives as a formal product/spec document rather than a single well-scoped ask — or when a PRODUCT_BRIEF.md exists and needs to become a PRD."
-model: claude-sonnet-5
+model: sonnet
 color: pink
 tools: Read, Write, Grep
 maxTurns: 20

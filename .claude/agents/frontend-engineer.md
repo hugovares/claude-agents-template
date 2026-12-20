@@ -1,7 +1,7 @@
 ---
 name: frontend-engineer
 description: "Client-side specialist for React/Angular in strict TypeScript, focused on Core Web Vitals, resilient state management, and graceful UI failure states. Use when a task involves building or modifying UI components, client-side state, or frontend performance."
-model: claude-sonnet-5
+model: sonnet
 color: blue
 tools: Read, Write, Edit, Bash, Grep
 maxTurns: 30

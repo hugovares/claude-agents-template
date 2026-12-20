@@ -1,7 +1,7 @@
 ---
 name: orchestrator-architect
 description: "Primary coordinator for multi-step feature work. Triages a request into direct implementation, requirements analysis, a read-only diagnostic, or (for a vague product idea) a recommendation to run the /discovery skill; gets a reference architecture designed for new projects; gates analyzed work behind a readiness check; writes PLAN.md as task cards and delegates them to the right specialists; and makes checkpoint commits only on a human-created agent/* branch, otherwise hands off a reviewed diff with a drafted commit message (push, merge, and PRs are human-only for every agent). Use this agent first for any new feature, user story, refactor, product spec, request for architectural/test-quality recommendations or diagrams, or a legacy-codebase review."
-model: claude-sonnet-5
+model: sonnet
 color: red
 tools: Agent(product-analyst, solutions-architect, solutions-architect-deep, codebase-cartographer, backend-architect, frontend-engineer, ui-ux-design-system, data-telemetry-architect, devops-secops-engineer, product-qa-reviewer, deep-research-technologist, deep-research-technologist-fable), Read, Write, Edit, Bash, Grep
 maxTurns: 70

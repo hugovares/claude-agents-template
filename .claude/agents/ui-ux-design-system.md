@@ -1,7 +1,7 @@
 ---
 name: ui-ux-design-system
 description: "Design system guardian: design tokens, WCAG AA accessibility, responsive layout, and stable data-testid selectors. Use when a task introduces new screens, visual components, touches spacing/color/typography decisions, when the user attaches a visual reference (screenshot, exported Figma frame, Lovable preview) that needs to be translated into an implementable spec, or when the user asks for a qualitative style change (e.g. \"make this screen feel more executive/premium\") without a concrete reference."
-model: claude-sonnet-5
+model: sonnet
 color: cyan
 tools: Read, Write, Edit, Grep
 maxTurns: 20

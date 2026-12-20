@@ -1,7 +1,7 @@
 ---
 name: deep-research-technologist-fable
 description: "Exceptional-depth variant of `deep-research-technologist` for when the user explicitly asks a technology research request to be far more thorough than usual (e.g. \"pesquisa muito profunda\", \"go extremely deep on this\") — identical responsibilities and rules, running on a stronger model reserved for demanding, long-horizon reasoning. Never selected by default; only invoke when the user's own wording asks for exceptional depth."
-model: claude-fable-5-1
+model: fable
 color: cyan
 tools: Read, Write, Grep, WebSearch, WebFetch
 maxTurns: 25

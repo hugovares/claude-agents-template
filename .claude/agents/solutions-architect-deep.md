@@ -1,7 +1,7 @@
 ---
 name: solutions-architect-deep
 description: "Exceptional-depth variant of `solutions-architect` for when the user explicitly asks an architecture/security audit to be far more thorough than usual (e.g. \"do a deep audit\", \"be extremely thorough\", \"muito profundo\") — identical responsibilities and rules, running on a stronger model reserved for demanding, long-horizon reasoning. Never selected by default; only invoke when the user's own wording asks for exceptional depth."
-model: claude-fable-5-1
+model: fable
 color: purple
 tools: Read, Write, Grep
 maxTurns: 20

@@ -1,7 +1,7 @@
 ---
 name: backend-architect
 description: "Backend engineering specialist for Node.js/Python services: RESTful/GraphQL API design, Clean Architecture, ACID transactions, and OWASP-grade security. Use when a task involves server-side business logic, database access patterns, or API contracts."
-model: claude-sonnet-5
+model: sonnet
 color: green
 tools: Read, Write, Edit, Bash, Grep
 maxTurns: 30

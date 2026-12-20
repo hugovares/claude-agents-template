@@ -15,6 +15,11 @@
 #      are not agent references.
 #   4. Each skill's frontmatter `name:` matches its directory name, so
 #      `/<name>` in the docs actually invokes it.
+#   5. Each agent's frontmatter `model:` is a tier alias (sonnet, opus,
+#      haiku, fable) or `inherit`, never a full model ID: a pinned ID breaks
+#      the subagent once that model generation is retired. A project that
+#      needs reproducibility can pin one deliberately by listing
+#      `<agent>:<model-id>` in PINNED_MODEL_EXCEPTIONS below.
 #
 # Usage: ./scripts/check-agent-refs.sh
 set -uo pipefail
@@ -86,6 +91,29 @@ for f in .claude/skills/*/SKILL.md; do
 done
 [ "$SKILL_FAIL" = 0 ] && echo "OK"
 [ "$SKILL_FAIL" = 1 ] && FAIL=1
+
+echo
+echo "== 5. Agent model is a tier alias =="
+ALLOWED_MODELS="sonnet opus haiku fable inherit"
+# Deliberate pins, one `<agent>:<model-id>` per entry (e.g. "solutions-architect:claude-opus-5-5").
+PINNED_MODEL_EXCEPTIONS=""
+MODEL_FAIL=0
+for f in "$AGENTS_DIR"/*.md; do
+  base=$(basename "$f" .md)
+  # `model:` from the frontmatter only (between the first two `---` lines).
+  model=$(awk '/^---[[:space:]]*$/{n++; if (n==2) exit; next} n==1 && /^model:/{sub(/^model:[[:space:]]*/, ""); sub(/[[:space:]]+#.*$/, ""); gsub(/["'\'']/, ""); sub(/[[:space:]]+$/, ""); print; exit}' "$f")
+  if [ -z "$model" ]; then
+    echo "MISSING: $f has no \`model:\` in its frontmatter — declare its tier explicitly (one of: $ALLOWED_MODELS)."
+    MODEL_FAIL=1
+    continue
+  fi
+  case " $ALLOWED_MODELS " in *" $model "*) continue ;; esac
+  case " $PINNED_MODEL_EXCEPTIONS " in *" $base:$model "*) continue ;; esac
+  echo "PINNED: $f has \`model: $model\` — use a tier alias ($ALLOWED_MODELS) instead: a full model ID breaks this subagent once that generation is retired. To pin it on purpose, add \`$base:$model\` to PINNED_MODEL_EXCEPTIONS in this script."
+  MODEL_FAIL=1
+done
+[ "$MODEL_FAIL" = 0 ] && echo "OK"
+[ "$MODEL_FAIL" = 1 ] && FAIL=1
 
 echo
 if [ "$FAIL" = 1 ] || [ "$STALE" = 1 ]; then

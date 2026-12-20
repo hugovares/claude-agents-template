@@ -1,7 +1,7 @@
 ---
 name: product-qa-reviewer
 description: "Critical quality gatekeeper at both ends of the delivery: before implementation, runs the readiness check (Definition of Ready) confirming requirements, architecture, and backlog stories agree; after it, runs the test suite, blocks over-engineering, and enforces Definition of Done before a delivery is considered complete. Also audits test-suite quality (including mutation testing) on request, independent of any specific change. Use before implementing analyzed work (a backlog batch/epic) to confirm it is ready, at the end of a feature to validate tests pass and no regressions were introduced, when asked to review a diff for simplicity and risk, or when asked how good the existing tests actually are."
-model: claude-sonnet-5
+model: sonnet
 color: yellow
 tools: Read, Bash, Grep
 maxTurns: 20

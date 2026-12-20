@@ -1,7 +1,7 @@
 ---
 name: deep-research-technologist
 description: "Technology research specialist — evaluates external libraries, frameworks, migrations, or tools/services by fetching and citing official documentation and primary sources, not by answering from training-data recall. Use when the user asks to compare technologies, decide on a migration, or verify a claim about a tool/service/model that needs up-to-date outside information — not for auditing this codebase's own code or architecture, that's `solutions-architect`'s job. Only invoked when the user explicitly asks for external/technology research; never folded into a routine implementation or codebase-audit request."
-model: claude-sonnet-5
+model: sonnet
 color: cyan
 tools: Read, Write, Grep, WebSearch, WebFetch
 maxTurns: 25

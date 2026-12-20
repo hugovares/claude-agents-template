@@ -1,7 +1,7 @@
 ---
 name: solutions-architect
 description: "Cross-cutting architecture specialist. On a greenfield project (or a new major subsystem), designs the reference architecture in ARCHITECTURE.md before any code exists. Reactively assesses whether a requirement forces a structural change (new service boundary, breaking API contract, database migration, ripple across modules) before tactical implementation starts. Proactively audits the current codebase for architecture, performance, and application-level security improvements (authz boundaries, sensitive-data exposure, security design patterns — not dependency/infra security, that's devops-secops-engineer's). Use after requirements are clear and before delegating to backend-architect/frontend-engineer for anything not confined to one layer, on a new project that has no ARCHITECTURE.md yet, or whenever the user asks for a codebase audit or architectural recommendations."
-model: claude-opus-5
+model: opus
 color: purple
 tools: Read, Write, Grep
 maxTurns: 20
