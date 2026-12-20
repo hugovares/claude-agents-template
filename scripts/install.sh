@@ -54,6 +54,20 @@ cp "$SCRIPT_DIR/docs/story-card-contract.md" "$TARGET_DIR/docs/story-card-contra
 cp "$SCRIPT_DIR/schemas/story-card.schema.json" "$TARGET_DIR/schemas/story-card.schema.json"
 echo "  - copied docs/story-card-contract.md and schemas/story-card.schema.json (always overwritten — template-owned)"
 
+mkdir -p "$TARGET_DIR/scripts"
+cp "$SCRIPT_DIR/scripts/lint-cards.py" "$TARGET_DIR/scripts/lint-cards.py"
+chmod +x "$TARGET_DIR/scripts/lint-cards.py"
+echo "  - copied scripts/lint-cards.py (always overwritten — template-owned)"
+
+if [ -f "$TARGET_DIR/requirements-dev.txt" ]; then
+  echo "  - WARNING: requirements-dev.txt already exists in $TARGET_DIR, leaving it untouched." >&2
+  echo "    The template's dev deps are below; the card linter itself needs jsonschema and pyyaml (add any that are missing):" >&2
+  grep -vE '^\s*(#|$)' "$SCRIPT_DIR/requirements-dev.txt" | sed 's/^/      /' >&2
+else
+  cp "$SCRIPT_DIR/requirements-dev.txt" "$TARGET_DIR/requirements-dev.txt"
+  echo "  - copied requirements-dev.txt (card linter deps: python3 -m pip install -r requirements-dev.txt)"
+fi
+
 if [ -d "$TARGET_DIR/cards" ]; then
   echo "  - cards/ already exists in $TARGET_DIR, leaving it untouched"
 else
