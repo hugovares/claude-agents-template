@@ -285,7 +285,7 @@ Either way, the last step is always the same: **fill in `CONTEXT.md`** with the 
    @orchestrator-architect implement CAT-002
    ```
    A card with open questions stops with the list; a missing card stops too. Each card that passes ends in a checkpoint like `feat(CAT-002): render category listing`.
-5. End by the protocol: card `status:` updated, a `wip(...)` checkpoint for unfinished work, a `SESSION_LOG.md` entry. Then review `git log`, push, and open the PR yourself. (If your project runs commitlint, allow the `wip` type: hooks can't be skipped.)
+5. End by the protocol: card `status:` updated, a `SESSION_LOG.md` entry, then a `wip(...)` checkpoint holding both if work is unfinished. Then review `git log`, push, and open the PR yourself. (If your project runs commitlint, allow the `wip` type: hooks can't be skipped.)
 
 ## 📋 Handling a PRD or a Large/Ambiguous Request
 
