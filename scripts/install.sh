@@ -17,6 +17,7 @@ mkdir -p "$TARGET_DIR/.claude"
 cp -R "$SCRIPT_DIR/.claude/agents" "$TARGET_DIR/.claude/"
 cp -R "$SCRIPT_DIR/.claude/hooks" "$TARGET_DIR/.claude/"
 cp -R "$SCRIPT_DIR/.claude/skills" "$TARGET_DIR/.claude/"
+chmod +x "$TARGET_DIR/.claude/hooks/commit-guard.sh"
 echo "  - copied .claude/agents/, .claude/hooks/, and .claude/skills/ (always overwritten — these are template-owned, no per-project state lives in them)"
 echo "  - the local test-gate hook is inert until devops-secops-engineer wires it up (asks once, see CONTEXT.md §6)"
 echo "  - this template does not create a CI/CD pipeline — it assumes your project already has one"
@@ -37,10 +38,19 @@ for key in ("ask", "deny", "allow"):
     for entry in template_list:
         if entry not in target_list:
             target_list.append(entry)
+# Hooks: add each template hook command once per event; never touch the project's own hooks.
+for event, template_groups in template.get("hooks", {}).items():
+    target_groups = target.setdefault("hooks", {}).setdefault(event, [])
+    existing = {h.get("command") for g in target_groups for h in g.get("hooks", [])}
+    for group in template_groups:
+        new_hooks = [h for h in group.get("hooks", []) if h.get("command") not in existing]
+        if new_hooks:
+            target_groups.append({**group, "hooks": new_hooks})
+            existing.update(h.get("command") for h in new_hooks)
 json.dump(target, open(target_path, "w"), indent=2)
 open(target_path, "a").write("\n")
 PYEOF
-  echo "  - merged .claude/settings.json: added any new base rules from the template, kept everything you'd already added (hooks, extra rules)"
+  echo "  - merged .claude/settings.json: added any new base rules and hooks from the template (each hook once), kept everything you'd already added"
 else
   cp "$SCRIPT_DIR/.claude/settings.json" "$TARGET_DIR/.claude/settings.json"
   echo "  - copied .claude/settings.json"
