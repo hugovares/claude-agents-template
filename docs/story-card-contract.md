@@ -124,4 +124,4 @@ any ──(2 QA rejections or external blocker)──► blocked  (human decides
 - All gates green: typecheck, lint, unit + acceptance tests.
 - `critical: true` → mutation score ≥ 70% on the touched domain module.
 - Listed `analytics_events` emitted and covered by a test.
-- `progress.json` updated; checkpoint commit on the agent work branch.
+- Card `status` updated in its frontmatter; `SESSION_LOG.md` entry added; checkpoint commit on the agent work branch.
