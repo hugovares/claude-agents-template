@@ -51,3 +51,8 @@
 - **Likely files are a guess:** they're written before anyone has explored the code. Follow what the code actually shows, and say so when it differs.
 - **The card is a starting point, not a ceiling:** when it isn't enough, read the cited source (or whatever else the task genuinely needs) — and end your response with a `Context beyond the card:` line naming what you had to look up and why (or `none`). A missing constraint discovered this way is a card gap worth fixing, not something to work around silently.
 - `product-qa-reviewer` checks each delivery against its card's acceptance criteria, closing the trace from requirement to story to card to diff.
+
+## 9. Story Cards (Input Contract)
+- Work that comes from a story card (`cards/<ID>-<slug>.md`) follows `docs/story-card-contract.md` — that file is the source of truth for card format, rules, and lifecycle; don't restate it elsewhere.
+- A card that fails validation (frontmatter against `schemas/story-card.schema.json` plus the contract's body rules) is not implemented — report what fails instead.
+- A card's status lives in its own frontmatter (`status:`), not in a separate tracker.

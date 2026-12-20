@@ -50,7 +50,7 @@ fi
 echo
 echo "== 3. Stale agent-name references in docs =="
 # Kebab-case tokens that legitimately look like agent names but aren't.
-KNOWN_NON_AGENTS="claude-agents-template data-testid data-analytics-id"
+KNOWN_NON_AGENTS="claude-agents-template data-testid data-analytics-id user-friendly"
 
 mentioned=$(grep -rohE '`[a-z]+(-[a-z]+)+`' --include="*.md" . 2>/dev/null | grep -v '^\./\.git/' | tr -d '`' | sort -u)
 STALE=0

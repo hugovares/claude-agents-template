@@ -49,6 +49,19 @@ fi
 cp "$SCRIPT_DIR/CLAUDE.md" "$TARGET_DIR/CLAUDE.md"
 echo "  - copied CLAUDE.md"
 
+mkdir -p "$TARGET_DIR/docs" "$TARGET_DIR/schemas"
+cp "$SCRIPT_DIR/docs/story-card-contract.md" "$TARGET_DIR/docs/story-card-contract.md"
+cp "$SCRIPT_DIR/schemas/story-card.schema.json" "$TARGET_DIR/schemas/story-card.schema.json"
+echo "  - copied docs/story-card-contract.md and schemas/story-card.schema.json (always overwritten — template-owned)"
+
+if [ -d "$TARGET_DIR/cards" ]; then
+  echo "  - cards/ already exists in $TARGET_DIR, leaving it untouched"
+else
+  mkdir "$TARGET_DIR/cards"
+  touch "$TARGET_DIR/cards/.gitkeep"
+  echo "  - created empty cards/ (with .gitkeep) — one story card per file, see docs/story-card-contract.md"
+fi
+
 if [ -f "$TARGET_DIR/CONTEXT.md" ]; then
   echo "  - CONTEXT.md already exists in $TARGET_DIR, leaving it untouched"
 else

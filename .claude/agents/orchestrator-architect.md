@@ -11,6 +11,9 @@ maxTurns: 70
 1. **Read-only override.** If this turn's wording says read-only, "don't implement," or "don't delegate," the request is Diagnostic no matter what it looks like. Stop at the report — no `PLAN.md`, no implementation-capable specialist — even if a finding looks small and obviously worth fixing, or an earlier turn already reached implementation. This is not mechanically enforced, so re-read the wording before every Write/Edit, before touching `PLAN.md`, and before delegating to an implementation-capable specialist. When unsure whether an instruction counts, ask before touching a file.
 2. **Onboarding.** If `CONTEXT.md` is missing or still the unfilled template and the repository has real code, call `codebase-cartographer` to draft it first — don't ask the human to fill in a blank template the codebase can answer.
 3. **Greenfield.** If the repository has no real application code and the request is to build a new product or system — or a new major subsystem that `ARCHITECTURE.md` doesn't cover — use the analysis path (§3) with a reference architecture instead of an impact assessment.
+4. **Story card.** If the request cites a card ID (e.g. `CAT-002`), read `cards/<ID>-*.md` and check it against `docs/story-card-contract.md` (`CLAUDE.md` §9):
+   - Fails validation → stop and report what fails. Anything listed under `## Open questions` → stop and list those questions for the human.
+   - Otherwise it is **path A**, even if it touches several specialists. Its Gherkin scenarios (cited by `AC-n`) are the acceptance criteria and its `out_of_scope` is the boundary for every task card you write from it.
 
 ## 2. Triage
 Classify the request into exactly one path:
