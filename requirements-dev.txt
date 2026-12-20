@@ -1,0 +1,6 @@
+# Dev-only dependencies (Python 3.10+). Install: python3 -m pip install -r requirements-dev.txt
+# scripts/lint-cards.py
+jsonschema>=4.18
+pyyaml>=6.0
+# tests/
+pytest>=8.0

@@ -1,0 +1,125 @@
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from conftest import LINTER_PATH, REPO_ROOT
+
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
+EXAMPLES = REPO_ROOT / "examples" / "cards"
+
+RULES = {
+    "a": "a/schema",
+    "b": "b/filename",
+    "c": "c/sections",
+    "d": "d/scenarios",
+    "e": "e/steps",
+    "f": "f/vague-term",
+    "g": "g/missing-dep",
+    "h": "h/cycle",
+    "i": "i/duplicate-id",
+    "j": "j/open-questions",
+    "k": "k/dep-status",
+}
+
+
+def run(linter, path, allow_external_deps=False):
+    return linter.lint(linter.collect_files([str(path)]), allow_external_deps)
+
+
+def errors(problems):
+    return [p for p in problems if not p.warning]
+
+
+def test_valid_fixtures_have_no_problems(linter):
+    assert run(linter, FIXTURES / "valid") == []
+
+
+def test_examples_pass_with_external_deps_allowed(linter):
+    problems = run(linter, EXAMPLES, allow_external_deps=True)
+    assert errors(problems) == []
+    # The examples depend on CAT-001, CHK-001 and CHK-002, which are not in the set.
+    assert sorted(p.message.split()[1].rstrip(",") for p in problems) == ["CAT-001", "CHK-001", "CHK-002"]
+    assert {p.rule for p in problems} == {"g/missing-dep"}
+
+
+def test_examples_fail_rule_g_by_default(linter):
+    problems = run(linter, EXAMPLES)
+    assert [p.rule for p in errors(problems)] == ["g/missing-dep"] * 3
+
+
+@pytest.mark.parametrize("rule_dir,rule", sorted(RULES.items()))
+def test_each_invalid_fixture_yields_exactly_its_rule(linter, rule_dir, rule):
+    problems = run(linter, FIXTURES / "invalid" / rule_dir)
+    assert [p.rule for p in problems] == [rule], [str(p) for p in problems]
+    assert not problems[0].warning
+
+
+def test_whole_invalid_folder_yields_one_error_per_rule(linter):
+    problems = run(linter, FIXTURES / "invalid")
+    assert sorted(p.rule for p in problems) == sorted(RULES.values())
+
+
+def test_cycle_message_shows_the_cycle(linter):
+    (problem,) = run(linter, FIXTURES / "invalid" / "h")
+    assert "MKT-108 -> MKT-109 -> MKT-108" in problem.message
+
+
+def test_vague_term_is_named(linter):
+    (problem,) = run(linter, FIXTURES / "invalid" / "f")
+    assert "'quickly'" in problem.message and "AC-2" in problem.message
+
+
+def test_done_card_on_non_done_dependency_is_a_warning(linter):
+    problems = run(linter, FIXTURES / "warnings" / "k")
+    assert [(p.rule, p.warning) for p in problems] == [("k/dep-status", True)]
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("Then it works properly", ["properly"]),
+    ("Then it is FAST", ["FAST"]),
+    ("Then the menu is user-friendly", ["user-friendly"]),
+    ("Then colors, sizes and so on", ["and so on"]),
+    ("Then the breakfast menu is shown", []),       # whole word only
+    ("Then the error is incorrectly shown", []),    # whole word only
+])
+def test_vague_term_matching_is_whole_word_and_case_insensitive(linter, text, expected):
+    assert [m.group(1) for m in linter.VAGUE_RE.finditer(text)] == expected
+
+
+def test_and_lines_after_then_are_checked_but_not_after_given(linter, tmp_path):
+    src = (FIXTURES / "valid" / "CART-001-subscribe-done.md").read_text(encoding="utf-8")
+    src = src.replace("  Given the footer newsletter form is visible\n  When the shopper submits \"ana",
+                      "  Given the footer newsletter form is visible\n  And the page loads quickly\n"
+                      "  When the shopper submits \"ana", 1)
+    card = tmp_path / "CART-001-x.md"
+    card.write_text(src, encoding="utf-8")
+    assert run(linter, card) == []
+    card.write_text(src.replace('And the form shows "Inscrição confirmada"',
+                                "And the form is shown nicely etc"), encoding="utf-8")
+    assert [p.rule for p in run(linter, card)] == ["f/vague-term"]
+
+
+def cli(*args):
+    return subprocess.run([sys.executable, str(LINTER_PATH), *map(str, args)],
+                          capture_output=True, text=True, cwd=REPO_ROOT)
+
+
+def test_cli_exit_codes_and_output_format():
+    ok = cli("--allow-external-deps", EXAMPLES)
+    assert ok.returncode == 0
+    assert ok.stdout.splitlines()[-1] == "3 cards, 0 errors, 3 warnings"
+
+    bad = cli(FIXTURES / "invalid" / "f")
+    assert bad.returncode == 1
+    first, summary = bad.stdout.splitlines()
+    assert first.startswith(f"{FIXTURES / 'invalid' / 'f' / 'MKT-106-vague-then.md'}:f/vague-term: ")
+    assert summary == "1 cards, 1 errors, 0 warnings"
+
+    warn = cli(FIXTURES / "warnings" / "k")
+    assert warn.returncode == 0
+    assert ":k/dep-status: warning: " in warn.stdout
+
+    missing = cli("does-not-exist")
+    assert missing.returncode == 2
