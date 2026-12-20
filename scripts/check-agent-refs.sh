@@ -7,9 +7,12 @@
 #   1. Each agent file's frontmatter `name:` matches its filename.
 #   2. orchestrator-architect's Agent() allowlist matches the real set of
 #      agent files exactly (minus itself).
-#   3. No backtick-wrapped, agent-name-shaped token in the docs fails to
-#      resolve to a real agent file (a short, explicit exceptions list
-#      covers known non-agent tokens like `data-testid`).
+#   3. No backtick-wrapped, agent-name-shaped token in the files that name
+#      agents (README.md, CLAUDE.md, SCENARIOS.md, .claude/agents/*.md,
+#      .claude/skills/*/SKILL.md) fails to resolve to a real agent file (a
+#      short, explicit exceptions list covers known non-agent tokens like
+#      `data-testid`). Other docs are not scanned: their kebab-case terms
+#      are not agent references.
 #   4. Each skill's frontmatter `name:` matches its directory name, so
 #      `/<name>` in the docs actually invokes it.
 #
@@ -50,9 +53,10 @@ fi
 echo
 echo "== 3. Stale agent-name references in docs =="
 # Kebab-case tokens that legitimately look like agent names but aren't.
-KNOWN_NON_AGENTS="claude-agents-template data-testid data-analytics-id user-friendly"
+KNOWN_NON_AGENTS="claude-agents-template data-testid data-analytics-id"
 
-mentioned=$(grep -rohE '`[a-z]+(-[a-z]+)+`' --include="*.md" . 2>/dev/null | grep -v '^\./\.git/' | tr -d '`' | sort -u)
+AGENT_DOCS=(README.md CLAUDE.md SCENARIOS.md "$AGENTS_DIR"/*.md .claude/skills/*/SKILL.md)
+mentioned=$(grep -ohE '`[a-z]+(-[a-z]+)+`' "${AGENT_DOCS[@]}" 2>/dev/null | tr -d '`' | sort -u)
 STALE=0
 for token in $mentioned; do
   if echo "$real_agents" | grep -qx "$token"; then

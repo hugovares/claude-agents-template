@@ -20,7 +20,7 @@ cp -R "$SCRIPT_DIR/.claude/skills" "$TARGET_DIR/.claude/"
 rm -f "$TARGET_DIR/.claude/hooks/commit-guard.sh"  # renamed to git-guard.sh
 chmod +x "$TARGET_DIR/.claude/hooks/git-guard.sh"
 echo "  - copied .claude/agents/, .claude/hooks/, and .claude/skills/ (always overwritten — these are template-owned, no per-project state lives in them)"
-echo "  - the local test-gate hook is inert until devops-secops-engineer wires it up (asks once, see CONTEXT.md §6)"
+echo "  - .claude/hooks/test-gate.sh ships unregistered and should stay that way (see README, Mechanical quality gate)"
 echo "  - this template does not create a CI/CD pipeline — it assumes your project already has one"
 
 if [ -f "$TARGET_DIR/.claude/settings.json" ]; then
@@ -79,13 +79,27 @@ cp "$SCRIPT_DIR/scripts/cards-status.py" "$TARGET_DIR/scripts/cards-status.py"
 chmod +x "$TARGET_DIR/scripts/lint-cards.py" "$TARGET_DIR/scripts/cards-status.py"
 echo "  - copied scripts/lint-cards.py, scripts/cards-status.py and scripts/cardlib.py (always overwritten — template-owned)"
 
-if [ -f "$TARGET_DIR/requirements-dev.txt" ]; then
+if [ -f "$TARGET_DIR/requirements-dev.txt" ] && cmp -s "$SCRIPT_DIR/requirements-dev.txt" "$TARGET_DIR/requirements-dev.txt"; then
+  :  # identical to the template's (e.g. created by an earlier run): nothing to say
+elif [ -f "$TARGET_DIR/requirements-dev.txt" ]; then
   echo "  - WARNING: requirements-dev.txt already exists in $TARGET_DIR, leaving it untouched." >&2
   echo "    The template's dev deps are below; the card linter itself needs jsonschema and pyyaml (add any that are missing):" >&2
   grep -vE '^\s*(#|$)' "$SCRIPT_DIR/requirements-dev.txt" | sed 's/^/      /' >&2
 else
   cp "$SCRIPT_DIR/requirements-dev.txt" "$TARGET_DIR/requirements-dev.txt"
   echo "  - copied requirements-dev.txt (card linter deps: python3 -m pip install -r requirements-dev.txt)"
+fi
+
+GITIGNORE="$TARGET_DIR/.gitignore"
+if [ -f "$GITIGNORE" ] && grep -qxE '__pycache__/?' "$GITIGNORE"; then
+  :  # already ignored: leave .gitignore untouched
+else
+  # Keep the file's last line intact when it has no trailing newline.
+  if [ -s "$GITIGNORE" ] && [ -n "$(tail -c 1 "$GITIGNORE")" ]; then
+    echo >> "$GITIGNORE"
+  fi
+  echo "__pycache__/" >> "$GITIGNORE"
+  echo "  - added __pycache__/ to .gitignore (the card scripts create it)"
 fi
 
 if [ -d "$TARGET_DIR/cards" ]; then
