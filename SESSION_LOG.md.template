@@ -1,0 +1,19 @@
+# Session Log
+
+Append-only: one entry per session, newest entry at the end. Never edit or
+delete past entries. Card status lives in each card's frontmatter, not here —
+this log records what the cards can't: what happened, what was left half-done,
+and why. Protocol: `CLAUDE.md` §10.
+
+Entry format:
+
+```markdown
+## YYYY-MM-DD HH:MM — <card id or topic>
+- Done: ...
+- In progress: ... (exact state where work stopped)
+- Blocked: ... (reason)
+- Next: ...
+- Learnings: agent or template failures observed in this session
+```
+
+<!-- New entries go below this line. -->

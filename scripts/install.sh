@@ -57,8 +57,9 @@ echo "  - copied docs/story-card-contract.md and schemas/story-card.schema.json 
 mkdir -p "$TARGET_DIR/scripts"
 cp "$SCRIPT_DIR/scripts/lint-cards.py" "$TARGET_DIR/scripts/lint-cards.py"
 cp "$SCRIPT_DIR/scripts/cardlib.py" "$TARGET_DIR/scripts/cardlib.py"
-chmod +x "$TARGET_DIR/scripts/lint-cards.py"
-echo "  - copied scripts/lint-cards.py and scripts/cardlib.py (always overwritten — template-owned)"
+cp "$SCRIPT_DIR/scripts/cards-status.py" "$TARGET_DIR/scripts/cards-status.py"
+chmod +x "$TARGET_DIR/scripts/lint-cards.py" "$TARGET_DIR/scripts/cards-status.py"
+echo "  - copied scripts/lint-cards.py, scripts/cards-status.py and scripts/cardlib.py (always overwritten — template-owned)"
 
 if [ -f "$TARGET_DIR/requirements-dev.txt" ]; then
   echo "  - WARNING: requirements-dev.txt already exists in $TARGET_DIR, leaving it untouched." >&2
@@ -75,6 +76,13 @@ else
   mkdir "$TARGET_DIR/cards"
   touch "$TARGET_DIR/cards/.gitkeep"
   echo "  - created empty cards/ (with .gitkeep) — one story card per file, see docs/story-card-contract.md"
+fi
+
+if [ -f "$TARGET_DIR/SESSION_LOG.md" ]; then
+  echo "  - SESSION_LOG.md already exists in $TARGET_DIR, leaving it untouched"
+else
+  cp "$SCRIPT_DIR/SESSION_LOG.md.template" "$TARGET_DIR/SESSION_LOG.md"
+  echo "  - created SESSION_LOG.md from template (append-only session log, see CLAUDE.md §10)"
 fi
 
 if [ -f "$TARGET_DIR/CONTEXT.md" ]; then

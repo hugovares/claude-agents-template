@@ -56,3 +56,8 @@
 - Work that comes from a story card (`cards/<ID>-<slug>.md`) follows `docs/story-card-contract.md` — that file is the source of truth for card format, rules, and lifecycle; don't restate it elsewhere.
 - A card that fails validation (frontmatter against `schemas/story-card.schema.json` plus the contract's body rules) is not implemented — report what fails instead.
 - A card's status lives in its own frontmatter (`status:`), not in a separate tracker.
+
+## 10. Session Protocol (Resume Without Memory)
+- **Start:** read the last entry of `SESSION_LOG.md`, run `scripts/lint-cards.py`, run `scripts/cards-status.py`, and run the project's test suite (command in `CONTEXT.md`).
+- If the linter or the tests fail, fixing that is the session's first job, before any card.
+- **End:** update `status:` in the frontmatter of every card touched, then append an entry to `SESSION_LOG.md` (format in its header).
