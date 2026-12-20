@@ -19,7 +19,7 @@
     "status": { "enum": ["todo", "in_progress", "done", "blocked"] },
     "depends_on": {
       "type": "array",
-      "items": { "type": "string", "pattern": "^[A-Z]+-[0-9]{3}$" },
+      "items": { "type": "string", "pattern": "^(INFRA|CAT|CART|CHK|SHIP|ACC|ADM|MKT|CONT)-[0-9]{3}$" },
       "uniqueItems": true
     },
     "critical": { "type": "boolean", "default": false },

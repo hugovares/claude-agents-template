@@ -32,7 +32,8 @@ A card that fails validation never reaches an implementation agent.
 | `critical` | no | `true` → mutation testing required in the DoD (money, permissions, stock). |
 | `story` | yes | `as_a`, `i_want`, `so_that`. Infra cards use `developer` or `operator`. |
 | `nfr` | no | IDs from the NFR baseline (§4). Cards reference, never restate. |
-| `analytics_events` | feature: yes | Events this card must emit (§7). Empty list only with a reason. |
+| `analytics_events` | feature: yes | Events this card must emit (§7). Empty or absent only with `analytics_none_reason`. |
+| `analytics_none_reason` | feature without events: yes | Why this feature emits no analytics event. Required when `analytics_events` is empty or absent. |
 | `external_services` | no | Services touched. **Sandbox/test mode only** until release R5. |
 | `out_of_scope` | yes | At least one line. Forces an explicit boundary. |
 
@@ -48,7 +49,7 @@ A card that fails validation never reaches an implementation agent.
      Then <observable outcome>
    ```
 3. `## Notes` — optional hints, links, decisions already taken.
-4. `## Open questions` — must be empty before the card can move to `in_progress`.
+4. `## Open questions` — **required, may be empty**; must be empty before the card can move to `in_progress`.
 
 ### Acceptance criteria rules
 
