@@ -1,50 +1,50 @@
-# CONTEXT.md - [Nome do Projeto / Microsserviço]
+# CONTEXT.md - [Project / Microservice Name]
 
-> Documento de referência vivo do projeto local. Guia a IA sobre a stack técnica específica, regras de negócio e convenções locais.
+> Living reference document for the local project. Guides the AI on the specific tech stack, business rules, and local conventions.
 
-## 1. Visão Geral do Produto
-- **Objetivo do Sistema:** [Descreva sucintamente a dor que o software resolve]
-- **Público-Alvo:** [Web / Mobile / API Externa / Dashboard Interno]
-- **Métrica Principal de Negócio:** [Ex: Taxa de Conversão, Latência no Checkout, Engajamento]
+## 1. Product Overview
+- **System Goal:** [Briefly describe the pain the software solves]
+- **Target Audience:** [Web / Mobile / External API / Internal Dashboard]
+- **Primary Business Metric:** [E.g.: Conversion Rate, Checkout Latency, Engagement]
 
-## 2. Stack Técnica Detalhada
-- **Backend:** [Ex: Node.js (NestJS) / Python (FastAPI) / Go]
-- **Frontend:** [Ex: React (Vite) / Angular / Next.js]
-- **Banco de Dados Relacional (SQL):** [Ex: PostgreSQL / MySQL]
-- **Banco de Dados Não-Relacional (NoSQL):** [Ex: MongoDB / Redis]
-- **Estilização / UI:** [Ex: Tailwind CSS / Design System Próprio]
+## 2. Detailed Tech Stack
+- **Backend:** [E.g.: Node.js (NestJS) / Python (FastAPI) / Go]
+- **Frontend:** [E.g.: React (Vite) / Angular / Next.js]
+- **Relational Database (SQL):** [E.g.: PostgreSQL / MySQL]
+- **Non-Relational Database (NoSQL):** [E.g.: MongoDB / Redis]
+- **Styling / UI:** [E.g.: Tailwind CSS / In-house Design System]
 
-## 3. Padrão Arquitetural Local
-Descreva a estrutura de pastas e a separação de camadas do repositório:
+## 3. Local Architectural Pattern
+Describe the repository's folder structure and layer separation:
 ```text
 src/
-├── domain/          # Entidades e Regras de Negócio Puras
-├── application/     # Casos de Uso (Use Cases) e Interfaces/Ports
-└── infrastructure/  # Controllers, Adapters de Banco de Dados e Serviços Externos
+├── domain/          # Entities and Pure Business Rules
+├── application/     # Use Cases and Interfaces/Ports
+└── infrastructure/  # Controllers, Database Adapters, and External Services
 ```
 
-## 4. Regras de Persistência e Armazenamento
-> Numa onboarding de codebase existente, `codebase-cartographer` preenche isso descrevendo o que o código já faz. Num projeto novo, `backend-architect` (Database Rules) e `devops-secops-engineer` (Storage Rules) perguntam uma única vez na primeira vez que o trabalho deles tocar nisso, e gravam a resposta aqui.
-- **Database Rules:** [Ex: Uso de UUIDs para IDs, soft-delete para registros de clientes]
-- **Storage Rules:** [Ex: Nenhum arquivo é salvo no disco local do servidor; uso de S3 / MemoryStorage no Multer]
+## 4. Persistence and Storage Rules
+> When onboarding an existing codebase, `codebase-cartographer` fills this in by describing what the code already does. On a new project, `backend-architect` (Database Rules) and `devops-secops-engineer` (Storage Rules) ask once, the first time their work touches this, and record the answer here.
+- **Database Rules:** [E.g.: UUIDs for IDs, soft-delete for customer records]
+- **Storage Rules:** [E.g.: No file is saved to the server's local disk; use S3 / MemoryStorage in Multer]
 
-## 5. Scripts de Desenvolvimento e Validação
-- **Rodar a aplicação:** `npm run dev` ou `python main.py`
-- **Executar Testes:** `npm run test`
-- **Executar Linter:** `npm run lint`
+## 5. Development and Validation Scripts
+- **Run the application:** `npm run dev` or `python main.py`
+- **Run Tests:** `npm run test`
+- **Run Linter:** `npm run lint`
 
 ## 6. Quality Gates
-> Preenchido automaticamente por `devops-secops-engineer` (CI/CD) e `orchestrator-architect` (estratégia de branch) na primeira vez que cada um for relevante — pergunta uma única vez e nunca mais. Este template não cria pipeline de CI/CD — assume que uma já existe (ou deveria existir) fora daqui.
-- **Onde vive o pipeline de CI/CD real deste projeto:** [Não registrado ainda — Ex: GitHub Actions em `.github/workflows/ci.yml`, Jenkins, ou "ainda não existe, é uma lacuna conhecida"]
-- **Hook local de testes (`.claude/hooks/test-gate.sh`):** não registrado por padrão e não deve ser ligado em commits (checkpoints `wip` em `agent/*` podem ter testes vermelhos). O gate de qualidade dos agentes é a aprovação do `product-qa-reviewer` em cada card; o CI acima é o gate antes do merge.
-- **Estratégia de branch para mudanças de código:** [Não registrado ainda — Ex: "sempre feature/fix branch + PR, nunca direto na main", "direto na main para mudanças pequenas, branch para o resto", ou "direto na main sempre (trunk-based)"]
+> Filled in automatically by `devops-secops-engineer` (CI/CD) and `orchestrator-architect` (branch strategy) the first time each becomes relevant — asked once and never again. This template does not create a CI/CD pipeline — it assumes one already exists (or should exist) outside of here.
+- **Where this project's real CI/CD pipeline lives:** [Not recorded yet — E.g.: GitHub Actions in `.github/workflows/ci.yml`, Jenkins, or "doesn't exist yet, it's a known gap"]
+- **Local test hook (`.claude/hooks/test-gate.sh`):** not registered by default and must not be wired to commits (`wip` checkpoints on `agent/*` may have red tests). The agents' quality gate is `product-qa-reviewer` approval on each card; the CI above is the gate before merge.
+- **Branch strategy for code changes:** [Not recorded yet — E.g.: "always a feature/fix branch + PR, never straight to main", "straight to main for small changes, a branch for everything else", or "always straight to main (trunk-based)"]
 
-## 7. Estratégia de Release, Rollback e Feature Flags
-- **Estratégia de deploy:** [Ex: deploy direto na branch main / blue-green / canary]
-- **Como reverter um release problemático:** [Ex: `git revert` + redeploy / rollback automático do provedor / feature flag desligada]
-- **Feature flags:** [Ferramenta usada, se houver — Ex: LaunchDarkly, Unleash, flag simples via env var]
+## 7. Release, Rollback, and Feature Flag Strategy
+- **Deployment strategy:** [E.g.: deploy straight from the main branch / blue-green / canary]
+- **How to roll back a problematic release:** [E.g.: `git revert` + redeploy / provider's automatic rollback / feature flag turned off]
+- **Feature flags:** [Tool used, if any — E.g.: LaunchDarkly, Unleash, simple flag via env var]
 
-## 8. Observabilidade: Alertas e SLOs
-- **Onde os logs/métricas são visualizados:** [Ex: Grafana, Datadog, CloudWatch]
-- **Alertas configurados:** [Ex: taxa de erro > 1% em 5min dispara alerta; latência p95 > 500ms]
-- **Quem é notificado:** [Ex: canal do Slack, PagerDuty]
+## 8. Observability: Alerts and SLOs
+- **Where logs/metrics are viewed:** [E.g.: Grafana, Datadog, CloudWatch]
+- **Configured alerts:** [E.g.: error rate > 1% over 5min triggers an alert; p95 latency > 500ms]
+- **Who gets notified:** [E.g.: Slack channel, PagerDuty]
