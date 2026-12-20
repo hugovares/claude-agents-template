@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # PreToolUse hook for the Bash tool: lets agents make checkpoint commits only on
 # agent/* branches (created by the human), and blocks commits that rewrite
-# history or skip git hooks on every branch. Exit 2 blocks the tool call; the
+# history or skip git hooks on every branch. It also blocks the human-only
+# commands (git push/checkout/switch/merge/rebase, gh pr create/merge, gh release
+# create) in every form the parser recognizes — permissions.deny only matches the
+# literal text `git push ...`, so `git -C . push` or `cd x && git push` slip past it. Exit 2 blocks the tool call; the
 # message on stderr goes back to the agent. Silent (exit 0) when it allows.
 #
 # Threat model: a cooperative agent that can make mistakes, not an attacker.
@@ -30,6 +33,9 @@
 # - known false positive: heredoc text is parsed as commands, so a heredoc that
 #   contains "git commit" is blocked when the branch is not agent/*.
 #
+# - gh: only `gh <group> <command>` with flags before/between them; gh aliases
+#   and `gh api` calls are not recognized.
+#
 # To guard more git subcommands later, add an entry to POLICIES below and the
 # subcommand name to the fast-path pattern; the parser stays as is.
 set -uo pipefail
@@ -38,7 +44,7 @@ input="$(cat)"
 
 # Fast path: no subcommand guarded by POLICIES appears anywhere -> allow, no python.
 case "$input" in
-  *commit*) ;;
+  *commit*|*push*|*checkout*|*switch*|*merge*|*rebase*|*gh*) ;;
   *) exit 0 ;;
 esac
 
@@ -66,7 +72,7 @@ GLOBAL_OPTS_WITH_VALUE = {"-c", "-C", "--git-dir", "--work-tree", "--namespace",
 
 @dataclass
 class GitCall:
-    """One `git <subcommand> ...` found in the command line."""
+    """One `git <subcommand> ...` (or `gh <group> <command> ...`, as "gh pr create") found."""
     subcommand: str
     args: list[str]
     config: dict[str, str]            # from -c key=value / --config-env, keys lowercased
@@ -152,8 +158,20 @@ def commit_policy(call: GitCall) -> list[str]:
     return problems + require_agent_branch(call, "git commit")
 
 
+def human_only(command: str) -> Callable[[GitCall], list[str]]:
+    def policy(_call: GitCall) -> list[str]:
+        return [f"{command} is blocked for every agent, in every form (-C, cd, bash -c, ...): "
+                f"it is human-only. Hand the user the exact command to run in their own terminal."]
+    return policy
+
+
+HUMAN_ONLY = ["push", "checkout", "switch", "merge", "rebase"]
+HUMAN_ONLY_GH = ["gh pr create", "gh pr merge", "gh release create"]
+
 POLICIES: dict[str, Callable[[GitCall], list[str]]] = {
     "commit": commit_policy,
+    **{sub: human_only(f"git {sub}") for sub in HUMAN_ONLY},
+    **{cmd: human_only(cmd) for cmd in HUMAN_ONLY_GH},
 }
 
 
@@ -243,6 +261,29 @@ def is_git(word: str) -> bool:
     return word == "git" or word.endswith("/git")
 
 
+def is_gh(word: str) -> bool:
+    return word == "gh" or word.endswith("/gh")
+
+
+GH_OPTS_WITH_VALUE = {"-R", "--repo", "--hostname"}
+
+
+def parse_gh(words: list[str], cwd: str | None) -> GitCall | None:
+    """`gh [flags] <group> [flags] <command> ...` -> GitCall("gh <group> <command>")."""
+    positional, i = [], 1
+    while i < len(words) and len(positional) < 2:
+        w = words[i]
+        if w in GH_OPTS_WITH_VALUE:
+            i += 2
+            continue
+        if not w.startswith("-"):
+            positional.append(w)
+        i += 1
+    if len(positional) < 2:
+        return None
+    return GitCall("gh " + " ".join(positional), words[i:], {}, cwd)
+
+
 def parse_git(words: list[str], env: dict[str, str], cwd: str | None) -> GitCall | None:
     config: dict[str, str] = {}
     repo_dir, repo_error = cwd, None if cwd else "the working directory is unknown"
@@ -310,6 +351,10 @@ def find_git_calls(command: str, cwd: str | None, depth: int = 0) -> list[GitCal
             call = parse_git(words, env, cwd)
             if call and call.subcommand in POLICIES:
                 calls.append(call)
+        elif is_gh(head):
+            call = parse_gh(words, cwd)
+            if call and call.subcommand in POLICIES:
+                calls.append(call)
     return calls
 
 
@@ -325,7 +370,7 @@ def main() -> int:
     try:
         calls = find_git_calls(command, cwd)
     except ValueError as exc:  # shlex: unbalanced quotes and the like
-        if re.search(r"\bgit\b", command) and any(re.search(rf"\b{s}\b", command) for s in POLICIES):
+        if re.search(r"\bg(it|h)\b", command) and any(re.search(rf"\b{s}\b", command) for s in POLICIES):
             print(f"commit-guard: blocked — could not parse the command ({exc}) and it mentions a "
                   f"guarded git subcommand. Rewrite it so it parses.", file=sys.stderr)
             return 2

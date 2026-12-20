@@ -132,6 +132,52 @@ def test_unparseable_command_mentioning_git_commit_is_blocked(agent_repo):
     assert_blocked(guard('git commit -m "unbalanced', agent_repo), "could not parse")
 
 
+# ---------- human-only commands: blocked on every branch, in every form ----------
+
+@pytest.mark.parametrize("command,fragment", [
+    ("git push", "git push is blocked"),
+    ("git -C . push", "git push is blocked"),
+    ("git -C . push origin HEAD", "git push is blocked"),
+    ("git -c push.default=current push", "git push is blocked"),
+    ("git --no-pager push", "git push is blocked"),
+    ("/usr/bin/git push", "git push is blocked"),
+    ("cd .. && git push", "git push is blocked"),
+    ('bash -c "git push"', "git push is blocked"),
+    ("eval git push", "git push is blocked"),
+    ("echo $(git push)", "git push is blocked"),
+    ("GIT_TRACE=1 git push", "git push is blocked"),
+    ("git -C . checkout main", "git checkout is blocked"),
+    ("git -C . switch main", "git switch is blocked"),
+    ("git -C . merge feature", "git merge is blocked"),
+    ("git -C . rebase main", "git rebase is blocked"),
+    ("gh pr create --fill", "gh pr create is blocked"),
+    ("gh pr -R o/r merge 1", "gh pr merge is blocked"),
+    ("/opt/homebrew/bin/gh release create v1", "gh release create is blocked"),
+    ('git commit -m "wip" && git push', "git push is blocked"),
+    ('git push "unbalanced', "could not parse"),
+])
+def test_human_only_commands_are_blocked_on_agent_branch(agent_repo, command, fragment):
+    assert_blocked(guard(command, agent_repo), fragment)
+
+
+def test_push_is_blocked_even_outside_a_git_repository(tmp_path):
+    assert_blocked(guard("git -C . push", tmp_path), "git push is blocked")
+
+
+@pytest.mark.parametrize("command", [
+    "git merge-base HEAD main",
+    "git branch --merged",
+    "git config pull.rebase false",
+    "git stash push -m wip",
+    "gh pr view 1",
+    "gh pr list",
+    "gh release list",
+    "echo 'git push later'",
+])
+def test_similar_commands_are_not_affected(main_repo, command):
+    assert_allowed(guard(command, main_repo))
+
+
 # ---------- not affected ----------
 
 @pytest.mark.parametrize("command", [
