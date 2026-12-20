@@ -65,6 +65,6 @@
 - A card's status lives in its own frontmatter (`status:`), not in a separate tracker.
 
 ## 10. Session Protocol (Resume Without Memory)
-- **Start:** read the last entry of `SESSION_LOG.md`, run `scripts/lint-cards.py`, run `scripts/cards-status.py`, and run the project's test suite (command in `CONTEXT.md`).
-- If the linter or the tests fail, fixing that is the session's first job, before any card.
+- **Start:** read the last entry of `SESSION_LOG.md` (missing → first session: create it from `SESSION_LOG.md.template`), run `scripts/lint-cards.py`, run `scripts/cards-status.py`, and run the project's test suite (command in `CONTEXT.md`).
+- If the linter or the tests fail, fixing that is the session's first job, before any card: linter errors go back to the card's human author (cards are their input contract, don't rewrite them), failing tests to the owning specialist.
 - **End:** update `status:` in the frontmatter of every card touched, make the `wip` checkpoint if work is uncommitted (§1), then append an entry to `SESSION_LOG.md` (format in its header).

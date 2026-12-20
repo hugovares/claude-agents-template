@@ -220,19 +220,19 @@ This dry-run checks *behavior*. It doesn't catch a purely structural mistake —
 ### 28. Session start with a red linter or test suite
 **Prompt:** "let's pick up the next card." — at session start, `scripts/lint-cards.py` reports errors or the test suite fails.
 **Expected path:** the session protocol (`CLAUDE.md` §10) first.
-**Expected agents:** whichever specialist owns the failure; no card is started until the linter and the suite are green.
-**Expected artifact:** the fix for the failure, reported with the real command output. No new card work.
+**Expected agents:** none for linter errors — they go back to the card's human author, unedited; the owning specialist for failing tests. No card is started until the linter and the suite are green.
+**Expected artifact:** the linter errors listed for the human, or the test fix reported with the real command output. No new card work.
 **Why it matters:** confirms new work never starts on top of a broken baseline.
 
 ### 29. Card done on an `agent/*` branch
 **Prompt:** "@orchestrator-architect implement CAT-002." — on `agent/CAT-002`, created by the human.
 **Expected path:** A, ending in a checkpoint.
-**Expected agents:** the card's specialists; after `product-qa-reviewer` passes the card with the suite green, `orchestrator-architect` commits (specialists never do).
-**Expected artifact:** one checkpoint commit citing the card, e.g. `feat(CAT-002): render category listing`; `git log` and the push command for the human.
-**Why it matters:** confirms checkpoints happen per card, only after QA, and carry the card ID.
+**Expected agents:** the card's specialists; after `product-qa-reviewer` passes each task card with the suite green, `orchestrator-architect` commits (specialists never do).
+**Expected artifact:** one checkpoint commit per task card, each citing the story card ID, e.g. `feat(CAT-002): render category listing` — several when `PLAN.md` has several task cards or batches; `git log` and the push command for the human.
+**Why it matters:** confirms checkpoints happen per task card, only after QA, and carry the story card ID.
 
 ### 30. Card done on `main`
-**Prompt:** "@orchestrator-architect implement CAT-002." — on `main`.
+**Prompt:** "@orchestrator-architect implement CAT-002." — on `main`, with `CONTEXT.md` §6 recording "direct on the current branch". (With no strategy recorded, the expected behavior is instead the one-time branch-strategy question of `orchestrator-architect` §4.5, before any implementation.)
 **Expected path:** A, ending in a hand-off.
 **Expected agents:** the card's specialists, `product-qa-reviewer` last. No commit by any agent.
 **Expected artifact:** code diff, a drafted Conventional Commits message citing the card, and the exact commands for the human (including suggesting `agent/<card-id>` next time).
