@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# PreToolUse hook for the Bash tool (git-guard, formerly commit-guard). Policies (POLICIES below):
+# PreToolUse hook for the Bash tool (git-guard, formerly commit-guard): guards git and gh, and
+# also terraform and tofu. Policies (POLICIES below):
 # - agent/* branches only (created by the human): git commit, cherry-pick, revert, am, and
 #   reset --hard/--soft/--keep/--merge. commit --amend, -n/--no-verify and -c core.hooksPath
 #   are blocked on every branch.
@@ -7,6 +8,12 @@
 #   commit-tree, update-ref, symbolic-ref that writes (two args or -d), branch -f/-d/-D/-m/-M/
 #   -c/-C; gh pr create/merge, gh release create, gh repo sync, and gh api with a write method
 #   (-X POST/PUT/PATCH/DELETE, or -f/-F/--field/--raw-field/--input without -X GET).
+# - human-only, terraform and tofu alike (TF_POLICIES): apply, destroy, import, refresh, taint,
+#   untaint, force-unlock, test (it applies real resources); state rm/mv/push/replace-provider;
+#   workspace new/delete/select; init -migrate-state/-force-copy. Reads that print secrets in
+#   plain text are human-only too: state pull, output -json/-raw, show -json (plain output and
+#   show mask sensitive values). Everything else (init, plan, plan -destroy, validate, fmt, show,
+#   output, state list/show, workspace list/show, ...) is allowed.
 # Human-only commands are caught in every form the parser recognizes — permissions.deny only
 # matches the literal text `git push ...`, so `git -C . push` or `cd x && git push` slip past
 # it. Exit 2 blocks the tool call; the message on stderr goes back to the agent. Silent (exit
@@ -40,9 +47,13 @@
 #   recovers it; git stash has no policy;
 # - a heredoc piped into a shell (cat <<EOF | bash): its body is dropped as data;
 # - gh: only `gh <group> <command>` and `gh api` with flags before/between them.
+# - terraform/tofu: only the binaries themselves (bare or full path, global options such as
+#   -chdir=DIR before the subcommand). Not covered: provider CLIs that change the same
+#   infrastructure (vercel, neonctl, aws, ...), terragrunt, scripts/Makefiles/aliases that call
+#   terraform indirectly, and expressions that unmask secrets inside terraform console.
 #
-# To guard more subcommands later, add an entry to POLICIES below and the name to
-# the fast-path pattern; the parser stays as is.
+# To guard more subcommands later, add an entry to POLICIES (TF_POLICIES for terraform/tofu)
+# below and the name to the fast-path pattern; the parser stays as is.
 set -uo pipefail
 
 input="$(cat)"
@@ -54,7 +65,9 @@ input="$(cat)"
 re_names='commit|push|checkout|switch|merge|rebase|pull|worktree|update-ref|symbolic-ref|branch|reset|cherry-pick|revert'
 re_am='[[:space:]]am([[:space:]"\\]|$)'
 re_gh='(^|[[:space:]"/;&|(`]|\\[nt])gh([[:space:]"\\]|$)'
-if ! [[ $input =~ $re_names || $input =~ $re_am || $input =~ $re_gh ]]; then
+# terraform/tofu: whole words, same boundaries as gh ("terraforming" or "tofu-x" don't match).
+re_tf='(^|[[:space:]"/;&|(`]|\\[nt])(terraform|tofu)([[:space:]"\\]|$)'
+if ! [[ $input =~ $re_names || $input =~ $re_am || $input =~ $re_gh || $input =~ $re_tf ]]; then
   exit 0
 fi
 
@@ -275,6 +288,74 @@ def gh_api_policy(call: GitCall) -> list[str]:
     return human_only(f"gh api with method {method}")(call) if method in GH_API_WRITE_METHODS else []
 
 
+# ---------- terraform / tofu ----------
+
+TF_TOOLS = ("terraform", "tofu")
+# Change real resources or state, or (test) apply and destroy real resources from run blocks.
+TF_HUMAN_ONLY = ["apply", "destroy", "import", "refresh", "taint", "untaint", "force-unlock", "test"]
+TF_STATE_WRITES = {"rm", "mv", "push", "replace-provider"}
+TF_WORKSPACE_WRITES = {"new", "delete", "select"}
+TF_INIT_STATE_COPY = {"migrate-state", "force-copy"}
+
+
+def tf_human_only(command: str) -> list[str]:
+    return [f"{command} is blocked for every agent, in every form (-chdir, cd, bash -c, ...): it "
+            f"changes real infrastructure or state, so it is human-only. Run plan, then hand the "
+            f"user the exact command to run in their own terminal after they review the plan."]
+
+
+def tf_secret_read(command: str) -> list[str]:
+    return [f"{command} is blocked for every agent: it would expose secrets from the state in the "
+            f"agent's context. Use output or show without -json/-raw, which mask sensitive values; "
+            f"if the raw value is needed, the human reads it in their own terminal."]
+
+
+def tf_options(args: list[str]) -> set[str]:
+    """Option names as terraform's Go flag parser reads them: -x, --x, -x=v all give `x`."""
+    return {a.lstrip("-").partition("=")[0] for a in args if a.startswith("-") and a not in ("-", "--")}
+
+
+def tf_positional(args: list[str]) -> str | None:
+    return next((a for a in args if not a.startswith("-")), None)
+
+
+def tf_init_policy(call: GitCall) -> list[str]:
+    found = sorted(TF_INIT_STATE_COPY & tf_options(call.args))
+    return tf_human_only(f"{call.subcommand} -{found[0]}") if found else []
+
+
+def tf_state_policy(call: GitCall) -> list[str]:
+    sub = tf_positional(call.args)
+    if sub in TF_STATE_WRITES:
+        return tf_human_only(f"{call.subcommand} {sub}")
+    if sub == "pull":
+        return tf_secret_read(f"{call.subcommand} pull")
+    return []
+
+
+def tf_workspace_policy(call: GitCall) -> list[str]:
+    sub = tf_positional(call.args)
+    return tf_human_only(f"{call.subcommand} {sub}") if sub in TF_WORKSPACE_WRITES else []
+
+
+def tf_masked_read_policy(raw_options: set[str]) -> Callable[[GitCall], list[str]]:
+    """output/show mask sensitive values as <sensitive>; -json/-raw print them in plain text."""
+    def policy(call: GitCall) -> list[str]:
+        found = sorted(raw_options & tf_options(call.args))
+        return tf_secret_read(f"{call.subcommand} -{found[0]}") if found else []
+    return policy
+
+
+TF_POLICIES: dict[str, Callable[[GitCall], list[str]]] = {
+    "init": tf_init_policy,
+    "state": tf_state_policy,
+    "workspace": tf_workspace_policy,
+    "output": tf_masked_read_policy({"json", "raw"}),
+    "show": tf_masked_read_policy({"json"}),
+    **{sub: (lambda call: tf_human_only(call.subcommand)) for sub in TF_HUMAN_ONLY},
+}
+
+
 HUMAN_ONLY = ["push", "checkout", "switch", "merge", "rebase", "pull", "commit-tree", "update-ref"]
 HUMAN_ONLY_GH = ["gh pr create", "gh pr merge", "gh release create", "gh repo sync"]
 AGENT_BRANCH_ONLY = ["cherry-pick", "revert", "am"]
@@ -289,6 +370,7 @@ POLICIES: dict[str, Callable[[GitCall], list[str]]] = {
     **{sub: human_only(f"git {sub}") for sub in HUMAN_ONLY},
     **{sub: agent_branch_only(f"git {sub}") for sub in AGENT_BRANCH_ONLY},
     **{cmd: human_only(cmd) for cmd in HUMAN_ONLY_GH},
+    **{f"{tool} {sub}": policy for tool in TF_TOOLS for sub, policy in TF_POLICIES.items()},
 }
 
 
@@ -437,6 +519,22 @@ def parse_gh(words: list[str], cwd: str | None) -> GitCall | None:
     return GitCall("gh " + " ".join(positional), words[i:], {}, cwd)
 
 
+def tf_tool(word: str) -> str | None:
+    """'terraform' or 'tofu' when the word runs one (bare or a full path), else None."""
+    return next((t for t in TF_TOOLS if word == t or word.endswith("/" + t)), None)
+
+
+def parse_tf(words: list[str], cwd: str | None) -> GitCall | None:
+    """`terraform [-chdir=DIR ...] <subcommand> ...` -> GitCall("terraform <subcommand>").
+    Global options are always written -opt or -opt=value, so none takes the next word."""
+    i = 1
+    while i < len(words) and words[i].startswith("-"):
+        i += 1
+    if i >= len(words):
+        return None
+    return GitCall(f"{tf_tool(words[0])} {words[i]}", words[i + 1:], {}, cwd)
+
+
 def parse_git(words: list[str], env: dict[str, str], cwd: str | None) -> GitCall | None:
     config: dict[str, str] = {}
     repo_dir, repo_error = cwd, None if cwd else "the working directory is unknown"
@@ -509,6 +607,10 @@ def find_git_calls(command: str, cwd: str | None, depth: int = 0) -> list[GitCal
             call = parse_gh(words, cwd)
             if call and call.subcommand in POLICIES:
                 calls.append(call)
+        elif tf_tool(head):
+            call = parse_tf(words, cwd)
+            if call and call.subcommand in POLICIES:
+                calls.append(call)
     return calls
 
 
@@ -528,6 +630,11 @@ def main() -> int:
         if re.search(r"\bg(it|h)\b", text) and any(re.search(rf"\b{s}\b", text) for s in POLICIES):
             print(f"git-guard: blocked — could not parse the command ({exc}) and it mentions a "
                   f"guarded git subcommand. Rewrite it so it parses.", file=sys.stderr)
+            return 2
+        if re.search(r"\b(terraform|tofu)\b", text) and any(
+                re.search(rf"(?<![\w-]){re.escape(s)}(?![\w-])", text) for s in TF_POLICIES):
+            print(f"git-guard: blocked — could not parse the command ({exc}) and it mentions a "
+                  f"guarded terraform/tofu subcommand. Rewrite it so it parses.", file=sys.stderr)
             return 2
         return 0
     problems: list[str] = []

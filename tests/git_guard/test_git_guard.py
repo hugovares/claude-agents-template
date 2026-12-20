@@ -338,3 +338,92 @@ def test_install_twice_replaces_commit_guard_with_git_guard(tmp_path):
     assert commands == ["./format.sh", GUARD_COMMAND]
     assert "commit-guard" not in text
     assert not (hooks_dir / "commit-guard.sh").exists()
+
+
+# ---------- terraform / tofu ----------
+
+TF_TOOLS = ["terraform", "tofu"]
+
+TF_HUMAN_ONLY = [
+    ("apply", "apply"),
+    ("destroy", "destroy"),
+    ("import aws_instance.web i-123", "import"),
+    ("refresh", "refresh"),
+    ("taint aws_instance.web", "taint"),
+    ("untaint aws_instance.web", "untaint"),
+    ("force-unlock 1234", "force-unlock"),
+    ("test", "test"),
+    ("state rm aws_instance.web", "state rm"),
+    ("state mv a.b a.c", "state mv"),
+    ("state push terraform.tfstate", "state push"),
+    ("state replace-provider a b", "state replace-provider"),
+    ("workspace new staging", "workspace new"),
+    ("workspace delete staging", "workspace delete"),
+    ("workspace select staging", "workspace select"),
+    ("init -migrate-state", "init -migrate-state"),
+    ("init -force-copy", "init -force-copy"),
+]
+
+
+@pytest.mark.parametrize("tool", TF_TOOLS)
+@pytest.mark.parametrize("args,blocked", TF_HUMAN_ONLY)
+def test_tf_human_only_commands_are_blocked(tmp_path, tool, args, blocked):
+    assert_blocked(guard(f"{tool} {args}", tmp_path),
+                   f"{tool} {blocked} is blocked", "changes real infrastructure or state",
+                   "after they review the plan")
+
+
+TF_SECRET_READS = [
+    ("state pull", "state pull"),
+    ("output -json", "output -json"),
+    ("output -raw db_url", "output -raw"),
+    ("show -json", "show -json"),
+]
+
+
+@pytest.mark.parametrize("tool", TF_TOOLS)
+@pytest.mark.parametrize("args,blocked", TF_SECRET_READS)
+def test_tf_reads_that_print_secrets_are_blocked(tmp_path, tool, args, blocked):
+    assert_blocked(guard(f"{tool} {args}", tmp_path),
+                   f"{tool} {blocked} is blocked", "expose secrets from the state",
+                   "without -json/-raw")
+
+
+@pytest.mark.parametrize("command,fragment", [
+    ("terraform -chdir=infra apply", "terraform apply is blocked"),
+    ("tofu --chdir=infra destroy -auto-approve", "tofu destroy is blocked"),
+    ('bash -c "terraform destroy"', "terraform destroy is blocked"),
+    ("cd infra && terraform apply -auto-approve", "terraform apply is blocked"),
+    ("/opt/homebrew/bin/tofu apply", "tofu apply is blocked"),
+    ("terraform plan -out=p && terraform apply p", "terraform apply is blocked"),
+    ("terraform init --migrate-state", "terraform init -migrate-state is blocked"),
+    ("terraform -chdir=infra state rm a.b", "terraform state rm is blocked"),
+    ("terraform output -json=true", "terraform output -json is blocked"),
+    ('terraform apply "unbalanced', "could not parse"),
+])
+def test_tf_detected_forms_are_blocked(tmp_path, command, fragment):
+    assert_blocked(guard(command, tmp_path), fragment)
+
+
+TF_ALLOWED = [
+    "init", "init -upgrade -reconfigure", "plan", "plan -destroy", "plan -out=tfplan",
+    "validate", "fmt -recursive", "show", "show tfplan", "output", "output db_url", "graph",
+    "providers", "version", "-version", "console", "state list", "state show aws_instance.web",
+    "workspace list", "workspace show", "-chdir=infra plan",
+]
+
+
+@pytest.mark.parametrize("tool", TF_TOOLS)
+@pytest.mark.parametrize("args", TF_ALLOWED)
+def test_tf_reading_commands_are_allowed(tmp_path, tool, args):
+    assert_allowed(guard(f"{tool} {args}", tmp_path))
+
+
+@pytest.mark.parametrize("command", [
+    'echo "terraform apply"',
+    "echo 'run tofu destroy after review'",
+    "grep -r 'terraform apply' docs",
+    "cat terraforming.md",
+])
+def test_tf_text_is_not_a_command(tmp_path, command):
+    assert_allowed(guard(command, tmp_path))
