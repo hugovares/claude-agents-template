@@ -56,8 +56,9 @@ echo "  - copied docs/story-card-contract.md and schemas/story-card.schema.json 
 
 mkdir -p "$TARGET_DIR/scripts"
 cp "$SCRIPT_DIR/scripts/lint-cards.py" "$TARGET_DIR/scripts/lint-cards.py"
+cp "$SCRIPT_DIR/scripts/cardlib.py" "$TARGET_DIR/scripts/cardlib.py"
 chmod +x "$TARGET_DIR/scripts/lint-cards.py"
-echo "  - copied scripts/lint-cards.py (always overwritten — template-owned)"
+echo "  - copied scripts/lint-cards.py and scripts/cardlib.py (always overwritten — template-owned)"
 
 if [ -f "$TARGET_DIR/requirements-dev.txt" ]; then
   echo "  - WARNING: requirements-dev.txt already exists in $TARGET_DIR, leaving it untouched." >&2

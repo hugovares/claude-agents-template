@@ -19,8 +19,11 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-import yaml
 from jsonschema import Draft202012Validator
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # also when loaded via importlib
+import cardlib  # noqa: E402
+from cardlib import collect_files, heading_order, sections  # noqa: E402,F401  (collect_files: public API)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCHEMA_PATH = REPO_ROOT / "schemas" / "story-card.schema.json"
@@ -39,7 +42,6 @@ VAGUE_RE = re.compile(
 )
 AC_ID_RE = re.compile(r"^#\s*AC-(\d+)\s*$")
 STEP_RE = re.compile(r"^(Given|When|Then|And|But)\b")
-OPEN_QUESTION_RE = re.compile(r"^\s*-\s\[ \]")
 
 
 @dataclass
@@ -55,79 +57,18 @@ class Problem:
 
 
 @dataclass
-class Card:
-    path: Path
-    frontmatter: dict | None
-    body: str
+class Card(cardlib.Card):
+    """A parsed card plus its lint problems; frontmatter is None unless schema-valid."""
     problems: list[Problem] = field(default_factory=list)
-
-    @property
-    def id(self) -> str | None:
-        fm = self.frontmatter
-        return fm.get("id") if isinstance(fm, dict) and isinstance(fm.get("id"), str) else None
-
-
-# ---------- parsing ----------
-
-def split_frontmatter(text: str) -> tuple[str | None, str]:
-    lines = text.splitlines()
-    if not lines or lines[0].strip() != "---":
-        return None, text
-    for i in range(1, len(lines)):
-        if lines[i].strip() == "---":
-            return "\n".join(lines[1:i]), "\n".join(lines[i + 1:])
-    return None, text
-
-
-def body_lines_outside_fences(body: str) -> list[tuple[str, bool]]:
-    """Return (line, in_fence) pairs; fence delimiter lines count as in_fence."""
-    out, in_fence = [], False
-    for line in body.splitlines():
-        if line.strip().startswith("```"):
-            out.append((line, True))
-            in_fence = not in_fence
-            continue
-        out.append((line, in_fence))
-    return out
-
-
-def sections(body: str) -> dict[str, list[str]]:
-    """Map each `## ` heading (outside code fences) to its lines, in order."""
-    result: dict[str, list[str]] = {}
-    current = None
-    for line, in_fence in body_lines_outside_fences(body):
-        if not in_fence and line.startswith("## "):
-            current = line[3:].strip()
-            result.setdefault(current, [])
-            continue
-        if current is not None:
-            result[current].append(line)
-    return result
-
-
-def heading_order(body: str) -> list[str]:
-    return [
-        line[3:].strip()
-        for line, in_fence in body_lines_outside_fences(body)
-        if not in_fence and line.startswith("## ")
-    ]
 
 
 def load_card(path: Path, validator: Draft202012Validator) -> Card:
-    text = path.read_text(encoding="utf-8")
-    raw_fm, body = split_frontmatter(text)
-    card = Card(path=path, frontmatter=None, body=body)
-    if raw_fm is None:
-        card.problems.append(Problem(path, "a/schema", "missing YAML frontmatter delimited by '---'"))
+    parsed = cardlib.parse_card(path)
+    card = Card(path=path, frontmatter=None, body=parsed.body, parse_error=parsed.parse_error)
+    if parsed.parse_error:
+        card.problems.append(Problem(path, "a/schema", parsed.parse_error))
         return card
-    try:
-        fm = yaml.safe_load(raw_fm)
-    except yaml.YAMLError as exc:
-        card.problems.append(Problem(path, "a/schema", f"frontmatter is not valid YAML: {exc}"))
-        return card
-    if not isinstance(fm, dict):
-        card.problems.append(Problem(path, "a/schema", "frontmatter must be a YAML mapping"))
-        return card
+    fm = parsed.frontmatter
     schema_errors = sorted(validator.iter_errors(fm), key=lambda e: list(e.absolute_path))
     for err in schema_errors:
         where = "/".join(str(p) for p in err.absolute_path) or "(root)"
@@ -234,8 +175,7 @@ def check_open_questions(card: Card) -> None:  # j
     fm = card.frontmatter
     if not fm or fm.get("status") != "in_progress":
         return
-    open_items = [l.strip() for l in sections(card.body).get("Open questions", [])
-                  if OPEN_QUESTION_RE.match(l)]
+    open_items = card.open_questions()
     if open_items:
         card.problems.append(Problem(
             card.path, "j/open-questions",
@@ -258,19 +198,11 @@ def check_duplicate_ids(cards: list[Card]) -> list[Problem]:  # i
     return problems
 
 
-def valid_cards_by_id(cards: list[Card]) -> dict[str, Card]:
-    by_id: dict[str, Card] = {}
-    for card in cards:
-        if card.frontmatter and card.id not in by_id:
-            by_id[card.id] = card
-    return by_id
-
-
 def check_missing_deps(by_id: dict[str, Card], allow_external: bool) -> list[Problem]:  # g
     problems = []
     for card in by_id.values():
-        for dep in card.frontmatter["depends_on"]:
-            if dep not in by_id:
+        for dep, dep_status in cardlib.dependency_states(card, by_id):
+            if dep_status is None:
                 msg = f"depends_on {dep}, which is not in the analyzed set"
                 problems.append(Problem(card.path, "g/missing-dep", msg, warning=allow_external))
     return problems
@@ -285,7 +217,7 @@ def check_cycles(by_id: dict[str, Card], targets: set[Path]) -> list[Problem]:  
     def visit(cid: str) -> None:
         color[cid] = GREY
         stack.append(cid)
-        for dep in by_id[cid].frontmatter["depends_on"]:
+        for dep in by_id[cid].depends_on:
             if dep not in by_id:
                 continue
             if color[dep] == GREY:
@@ -308,13 +240,12 @@ def check_cycles(by_id: dict[str, Card], targets: set[Path]) -> list[Problem]:  
 def check_dep_status(by_id: dict[str, Card]) -> list[Problem]:  # k
     problems = []
     for card in by_id.values():
-        status = card.frontmatter["status"]
+        status = card.status
         if status not in ("in_progress", "done"):
             continue
-        for dep in card.frontmatter["depends_on"]:
-            if dep not in by_id:
+        for dep, dep_status in cardlib.dependency_states(card, by_id):
+            if dep_status is None:
                 continue  # rule g's concern
-            dep_status = by_id[dep].frontmatter["status"]
             if dep_status != "done":
                 problems.append(Problem(
                     card.path, "k/dep-status",
@@ -324,18 +255,6 @@ def check_dep_status(by_id: dict[str, Card]) -> list[Problem]:  # k
 
 
 # ---------- driver ----------
-
-def collect_files(paths: list[str]) -> list[Path]:
-    files: list[Path] = []
-    for p in map(Path, paths):
-        if p.is_dir():
-            files.extend(sorted(p.rglob("*.md")))
-        elif p.is_file():
-            files.append(p)
-        else:
-            raise FileNotFoundError(str(p))
-    return files
-
 
 def context_files(paths: list[str], targets: list[Path]) -> list[Path]:
     """Cards next to explicitly named files: used to resolve depends_on, never reported on."""
@@ -366,7 +285,7 @@ def lint(files: list[Path], allow_external_deps: bool = False,
         check_open_questions(card)
     problems = [p for card in cards for p in card.problems]
     problems += check_duplicate_ids(cards)
-    by_id = valid_cards_by_id(cards)
+    by_id = cardlib.index_by_id(cards)
     problems += check_missing_deps(by_id, allow_external_deps)
     problems += check_cycles(by_id, targets)
     problems += check_dep_status(by_id)
