@@ -101,6 +101,31 @@ def test_and_lines_after_then_are_checked_but_not_after_given(linter, tmp_path):
     assert [p.rule for p in run(linter, card)] == ["f/vague-term"]
 
 
+def run_files(linter, *paths):
+    files = linter.collect_files([str(p) for p in paths])
+    return linter.lint(files, context=linter.context_files([str(p) for p in paths], files))
+
+
+def test_named_file_resolves_deps_against_its_directory(linter):
+    assert run_files(linter, FIXTURES / "valid" / "CART-002-subscribe-in-progress.md") == []
+
+
+@pytest.mark.parametrize("rule_dir,file_name,rule", [
+    ("k", "MKT-112-in-progress-on-todo.md", "k/dep-status"),
+    ("h", "MKT-109-cycle-b.md", "h/cycle"),
+    ("i", "MKT-110-first.md", "i/duplicate-id"),
+])
+def test_named_file_reports_only_its_own_cross_card_problems(linter, rule_dir, file_name, rule):
+    target = FIXTURES / "invalid" / rule_dir / file_name
+    problems = run_files(linter, target)
+    assert [(p.path, p.rule) for p in problems] == [(target, rule)]
+
+
+def test_sibling_problems_are_not_reported(linter):
+    # MKT-113 is the healthy dependency; MKT-112's k error belongs to MKT-112 only.
+    assert run_files(linter, FIXTURES / "invalid" / "k" / "MKT-113-todo-dependency.md") == []
+
+
 def cli(*args):
     return subprocess.run([sys.executable, str(LINTER_PATH), *map(str, args)],
                           capture_output=True, text=True, cwd=REPO_ROOT)
@@ -120,6 +145,10 @@ def test_cli_exit_codes_and_output_format():
     warn = cli(FIXTURES / "warnings" / "k")
     assert warn.returncode == 0
     assert ":k/dep-status: warning: " in warn.stdout
+
+    single = cli(FIXTURES / "valid" / "CART-002-subscribe-in-progress.md")
+    assert single.returncode == 0, single.stdout
+    assert single.stdout.splitlines()[-1] == "1 cards, 0 errors, 0 warnings"
 
     missing = cli("does-not-exist")
     assert missing.returncode == 2

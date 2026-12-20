@@ -5,6 +5,9 @@ Implements the rules of docs/story-card-contract.md. When this script and the
 contract disagree, the contract wins — fix the script.
 
 Usage: lint-cards.py [--allow-external-deps] [PATH ...]   (default: cards/)
+Directories are linted recursively. For a named file, the other cards in its
+directory are loaded to resolve depends_on (rules g, h, i, k), but problems are
+reported only for the named files.
 Exit code: 0 without errors, 1 with errors (warnings never change it).
 """
 from __future__ import annotations
@@ -273,7 +276,7 @@ def check_missing_deps(by_id: dict[str, Card], allow_external: bool) -> list[Pro
     return problems
 
 
-def check_cycles(by_id: dict[str, Card]) -> list[Problem]:  # h
+def check_cycles(by_id: dict[str, Card], targets: set[Path]) -> list[Problem]:  # h
     WHITE, GREY, BLACK = 0, 1, 2
     color = {cid: WHITE for cid in by_id}
     problems: list[Problem] = []
@@ -287,8 +290,10 @@ def check_cycles(by_id: dict[str, Card]) -> list[Problem]:  # h
                 continue
             if color[dep] == GREY:
                 cycle = stack[stack.index(dep):] + [dep]
+                # Attribute the cycle to a requested card, so filtering keeps it.
+                owner = next((by_id[c].path for c in cycle if by_id[c].path in targets), by_id[dep].path)
                 problems.append(Problem(
-                    by_id[dep].path, "h/cycle", "dependency cycle: " + " -> ".join(cycle)))
+                    owner, "h/cycle", "dependency cycle: " + " -> ".join(cycle)))
             elif color[dep] == WHITE:
                 visit(dep)
         stack.pop()
@@ -332,9 +337,25 @@ def collect_files(paths: list[str]) -> list[Path]:
     return files
 
 
-def lint(files: list[Path], allow_external_deps: bool = False) -> list[Problem]:
+def context_files(paths: list[str], targets: list[Path]) -> list[Path]:
+    """Cards next to explicitly named files: used to resolve depends_on, never reported on."""
+    wanted = {t.resolve() for t in targets}
+    context: list[Path] = []
+    for p in map(Path, paths):
+        if p.is_file():
+            for sibling in sorted(p.parent.glob("*.md")):
+                if sibling.resolve() not in wanted and sibling not in context:
+                    context.append(sibling)
+    return context
+
+
+def lint(files: list[Path], allow_external_deps: bool = False,
+         context: list[Path] | None = None) -> list[Problem]:
+    """Lint `files`; `context` cards only feed the cross-card rules (g, h, i, k)."""
     validator = Draft202012Validator(json.loads(SCHEMA_PATH.read_text(encoding="utf-8")))
-    cards = [load_card(f, validator) for f in files]
+    targets = set(files)
+    # Context first: a duplicate id is reported on the later card, i.e. the requested one.
+    cards = [load_card(f, validator) for f in [*(context or []), *files]]
     for card in cards:
         check_filename(card)
         check_sections(card)
@@ -347,9 +368,9 @@ def lint(files: list[Path], allow_external_deps: bool = False) -> list[Problem]:
     problems += check_duplicate_ids(cards)
     by_id = valid_cards_by_id(cards)
     problems += check_missing_deps(by_id, allow_external_deps)
-    problems += check_cycles(by_id)
+    problems += check_cycles(by_id, targets)
     problems += check_dep_status(by_id)
-    return problems
+    return [p for p in problems if p.path in targets]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -362,7 +383,7 @@ def main(argv: list[str] | None = None) -> int:
         files = collect_files(args.paths)
     except FileNotFoundError as exc:
         parser.error(f"path not found: {exc}")
-    problems = lint(files, args.allow_external_deps)
+    problems = lint(files, args.allow_external_deps, context_files(args.paths, files))
     for problem in problems:
         print(problem)
     errors = sum(not p.warning for p in problems)
