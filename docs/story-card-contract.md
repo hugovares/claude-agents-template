@@ -1,0 +1,127 @@
+# Story Card Contract — v0.1
+
+This document defines the **input contract** for the agentic development flow.
+Every unit of work enters the system as a story card that follows this contract.
+A card that fails validation never reaches an implementation agent.
+
+> Language rule (from `CLAUDE.md` §2): cards are written in English. User-facing
+> strings that will appear in the product (Portuguese) are quoted verbatim inside
+> the acceptance criteria, e.g. `"Adicionado ao carrinho"`.
+
+---
+
+## 1. File format
+
+- One card per file: `cards/<ID>-<slug>.md`
+- YAML frontmatter (validated against `schemas/story-card.schema.json`)
+- Markdown body with fixed sections (validated by the card linter)
+
+## 2. Frontmatter fields
+
+| Field | Required | Rule |
+|---|---|---|
+| `id` | yes | `<EPIC>-<NNN>`, e.g. `CAT-002`. Never renumbered. |
+| `title` | yes | Imperative, ≤ 80 chars. |
+| `type` | yes | `feature` · `infra` · `spike` · `chore` |
+| `epic` | yes | One of the epic codes in §5. |
+| `release` | yes | `R0` … `R5` (see §6). |
+| `priority` | yes | `must` · `should` · `could` |
+| `size` | yes | `S` · `M`. **`L` is not allowed — split the card.** |
+| `status` | yes | `todo` · `in_progress` · `done` · `blocked` |
+| `depends_on` | yes | List of card IDs (may be empty). No cycles. |
+| `critical` | no | `true` → mutation testing required in the DoD (money, permissions, stock). |
+| `story` | yes | `as_a`, `i_want`, `so_that`. Infra cards use `developer` or `operator`. |
+| `nfr` | no | IDs from the NFR baseline (§4). Cards reference, never restate. |
+| `analytics_events` | feature: yes | Events this card must emit (§7). Empty list only with a reason. |
+| `external_services` | no | Services touched. **Sandbox/test mode only** until release R5. |
+| `out_of_scope` | yes | At least one line. Forces an explicit boundary. |
+
+## 3. Body sections (in this order)
+
+1. `## Context` — why this card exists, 2–5 lines.
+2. `## Acceptance criteria` — Gherkin scenarios, each with a stable ID:
+   ```gherkin
+   # AC-1
+   Scenario: <name>
+     Given <state>
+     When <action>
+     Then <observable outcome>
+   ```
+3. `## Notes` — optional hints, links, decisions already taken.
+4. `## Open questions` — must be empty before the card can move to `in_progress`.
+
+### Acceptance criteria rules
+
+- **2 to 5 scenarios per card.** More than 5 → split the card.
+- Every `Then` must be **observable by an automated test** (HTTP response, DOM state,
+  DB row, emitted event, CLI/plan output).
+- **Banned vague terms** in `Then` lines (linter rejects them): `fast`, `quickly`,
+  `user-friendly`, `intuitive`, `nice`, `properly`, `correctly`, `etc`, `and so on`,
+  `should work`. Use a number or a reference to an NFR ID instead.
+- Infra cards: `Then` is verified by IaC `plan` output, a smoke test, or a
+  cloud API read — never by "the resource exists" without a check.
+- No secrets, credentials, or real customer data in any card.
+
+## 4. NFR baseline (defined once, referenced by ID)
+
+| ID | Requirement |
+|---|---|
+| `NFR-PERF-01` | Product and listing pages: LCP ≤ 2.5 s on mobile (Lighthouse, throttled 4G). |
+| `NFR-PERF-02` | API p95 latency ≤ 300 ms for catalog reads under 20 RPS. |
+| `NFR-A11Y-01` | WCAG 2.1 AA on all customer-facing pages (axe: zero serious/critical). |
+| `NFR-SEC-01` | No card data ever touches our servers (hosted checkout / tokenization only). |
+| `NFR-SEC-02` | Secrets only in the cloud secret manager; never in repo, logs, or cards. |
+| `NFR-LGPD-01` | Personal data minimized, consent recorded, deletion on request possible. |
+| `NFR-OBS-01` | Structured JSON logs per `CLAUDE.md` §4 on every route, worker and handler. |
+| `NFR-COST-01` | Non-production monthly cloud spend ≤ the budget in `CONTEXT.md`, with an alarm at 80%. |
+
+## 5. Epics
+
+| Code | Epic |
+|---|---|
+| `INFRA` | Environments, IaC, CI, domain, observability plumbing |
+| `CAT` | Catalog: products, variants, categories, collections, search |
+| `CART` | Cart and coupons |
+| `CHK` | Checkout, payment (Pix, card installments), order creation |
+| `SHIP` | Shipping quote by CEP, free-shipping rules, tracking |
+| `ACC` | Customer accounts and order history |
+| `ADM` | Back-office: products, orders, stock |
+| `MKT` | Newsletter, best sellers, promotions, testimonials |
+| `CONT` | Institutional pages (care, returns, warranty, privacy, terms) |
+
+## 6. Releases
+
+| Release | Goal | Exit criterion |
+|---|---|---|
+| `R0` | Walking skeleton | One page deployed on the alternative domain via CI, tests + gates green, logs flowing. |
+| `R1` | Browsable catalog | Imported real catalog is browsable by category/collection, meets `NFR-PERF-01`. |
+| `R2` | Buy in sandbox | Cart → checkout → Pix and card **sandbox** payment → order recorded. |
+| `R3` | Shipping | Quote by CEP, free shipping over threshold, flat rate fallback. |
+| `R4` | Operate | Back-office for orders and stock; customer accounts. |
+| `R5` | Go-live decision | Human decision gate. Not automated. |
+
+## 7. Analytics events
+
+- Naming: `object_action`, snake_case, past tense: `product_viewed`, `cart_item_added`,
+  `checkout_started`, `payment_succeeded`.
+- Every event carries: `event_name`, `timestamp`, `session_id`, `trace_id`, and
+  only the properties listed in the card. **No PII in event properties.**
+- The funnel `product_viewed → cart_item_added → checkout_started → payment_succeeded`
+  must be complete by the end of `R2` — it is the primary product metric (conversion).
+
+## 8. Card lifecycle
+
+```
+todo ──(linter passes, no open questions, deps done)──► in_progress
+in_progress ──(acceptance tests green, gates green, QA pass)──► done
+any ──(2 QA rejections or external blocker)──► blocked  (human decides)
+```
+
+## 9. Definition of Done (applies to every card)
+
+- Acceptance tests generated from the card's scenarios, written **before**
+  implementation, unchanged since they were locked (hash check).
+- All gates green: typecheck, lint, unit + acceptance tests.
+- `critical: true` → mutation score ≥ 70% on the touched domain module.
+- Listed `analytics_events` emitted and covered by a test.
+- `progress.json` updated; checkpoint commit on the agent work branch.
