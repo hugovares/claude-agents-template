@@ -68,13 +68,16 @@ The suite follows a **Coordinator/Orchestrator pattern**. Every request first go
                        [product-qa-reviewer]     <-- runs the test suite
                                  │
                                  ▼
-                        [ git diff on screen ]   <-- with a drafted commit message
+                 [ checkpoint commit per card ]  <-- only on an agent/* branch you created
                                  │
                                  ▼
-                      [ you run it yourself ]    <-- git commit/push/checkout are hard-denied for every agent
+               [ git diff / git log on screen ]  <-- plus the commands left for you
+                                 │
+                                 ▼
+                      [ you run it yourself ]    <-- push/merge/PR are hard-denied for every agent
 ```
 
-`orchestrator-architect` never runs `git commit`/`push`/`checkout`/`merge`/`rebase` or `gh pr create`/`pr merge`/`release create` — no agent does, in any invocation form, including a direct `@mention`. These are blocked by a `deny` rule in `.claude/settings.json` that applies regardless of who's asking. What the orchestrator does instead: prepare the diff, a drafted commit message (and branch name, and PR title/description when relevant), and hand you a copy-pasteable block of the exact commands to run in your own terminal.
+No agent pushes, merges, or opens a PR, in any invocation form — see [Guardrails](#-guardrails).
 
 Only `orchestrator-architect` can invoke other sub-agents (it's the only one with the `Agent` tool, scoped to this exact list). Every other agent works within its own lane and reports back to it.
 
@@ -91,12 +94,12 @@ Only `orchestrator-architect` can invoke other sub-agents (it's the only one wit
 | `frontend-engineer` | 🔵 blue | React/Angular in strict TypeScript, Core Web Vitals, resilient UI states. |
 | `ui-ux-design-system` | 🩵 cyan | Design tokens, WCAG AA accessibility, stable `data-testid` selectors; translates a visual reference or a qualitative style brief into an implementable spec. |
 | `data-telemetry-architect` | 🟠 orange | SQL/NoSQL schema design, JSON structured logging, alerting thresholds, LGPD/GDPR compliance — infrastructure-adjacent, same color as `devops-secops-engineer`. |
-| `devops-secops-engineer` | 🟠 orange | Multi-stage Docker, compatibility with the project's existing CI/CD (doesn't create one), local quality-gate hook, release/rollback/feature-flag strategy, **dependency/infra** security, and hands-on help resolving git merge/rebase conflicts. |
+| `devops-secops-engineer` | 🟠 orange | Multi-stage Docker, compatibility with the project's existing CI/CD (doesn't create one), release/rollback/feature-flag strategy, **dependency/infra** security, and hands-on help resolving git merge/rebase conflicts. |
 | `product-qa-reviewer` | 🟡 yellow | Readiness check (Definition of Ready) before analyzed work is implemented; test suite execution, test-quality audits (incl. mutation testing), anti-over-engineering, Definition of Done. |
 | `deep-research-technologist` | 🩵 cyan | Researches external technology (compares libraries/frameworks, evaluates a migration, verifies a claim about a tool/service) by fetching and citing primary sources — not this codebase's own code, that's `solutions-architect`'s lane. Only invoked when the user explicitly asks for outside research. Runs on `claude-sonnet-5`. |
 | `deep-research-technologist-fable` | 🩵 cyan | Identical to `deep-research-technologist` — reads that file at runtime instead of repeating it — but on `claude-fable-5-1`. Only invoked when the user explicitly asks the research to go exceptionally deep; never a default. |
 
-There are 13 agents and only 8 supported colors, so several share a color deliberately, grouped by functional proximity rather than arbitrarily: `solutions-architect`/`solutions-architect-deep`/`codebase-cartographer` (all architecture-adjacent — the `-deep` variant literally *is* `solutions-architect`, just on a different model) share purple; `devops-secops-engineer`/`data-telemetry-architect` (both infrastructure/operations, both hold a "CLAUDE.md §7 ask-once" standing decision) share orange; `deep-research-technologist`/`deep-research-technologist-fable`/`ui-ux-design-system` (all turn an ambiguous, qualitative ask — a style brief, a technology question — into something concrete and sourced) share cyan. Every other agent keeps a unique color.
+There are 13 agents and only 8 colors, so colors are shared by functional proximity: purple for architecture (`solutions-architect`, its `-deep` variant, `codebase-cartographer`), orange for infrastructure/operations (`devops-secops-engineer`, `data-telemetry-architect`), cyan for turning a qualitative ask into something concrete (`ui-ux-design-system` and both research agents).
 
 Each file's `description` field is written so Claude Code can also route work to the right specialist automatically, even without going through the orchestrator — see each agent's `.md` file for its full responsibilities and rules.
 
@@ -115,7 +118,8 @@ Each file's `description` field is written so Claude Code can also route work to
 | Architecture/performance/security audit | Diagnostic (read-only) | "What architectural improvements would you recommend?" |
 | System diagram | Diagnostic (read-only) | "Draw the current system architecture." |
 | Onboarding into an existing codebase | Onboarding check (before triage) | "Let's start using this on the existing app." |
-| Opening a PR after a push | Direct/Analysis, versioning step | (asked separately, after you approve the push) |
+| Opening a PR after you push | Direct/Analysis, versioning step | (asked separately; you run `gh pr create`) |
+| Request citing a story card | Direct (A) if the card is valid; stops on open questions or a missing card | "Implement CAT-002." |
 | Legacy codebase review (understand + modernize/optimize/test/security) | Onboarding, then Diagnostic (multi-specialist) | "I inherited this repo — what should we improve?" |
 | Test-quality audit (is test coverage actually meaningful?) | Diagnostic (read-only) | "How good are our tests on the payment module, really?" |
 | Explicit "read-only, don't implement" instruction | Diagnostic (read-only), override is absolute | "Verify the last fix, read-only — don't implement, don't delegate to sub-agents." |
@@ -144,7 +148,7 @@ Everything that leaves your machine or lands on `main` stays **human-only**. Age
 
 **Defense in depth, not a security boundary:** the deny patterns and the hook catch a cooperative agent's mistakes in the common command forms (the hook's header lists what it doesn't recognize, such as scripts, aliases and other languages calling git). They aren't a wall against a determined adversary. The strongest protection against push is the agent having no push credentials.
 
-**Why `deny` instead of `ask`:** earlier versions of this template used `permissions.ask` — the orchestrator would ask for approval in chat, then delegate execution to `devops-secops-engineer`. In real use, this failed more than once: a delegated sub-agent (even one invoked by an explicit `@mention` mid-conversation) runs to completion and returns a single result — it has no way to actually pause and wait for your next chat message, so "ask, then wait, then execute" isn't something a sub-agent can reliably honor no matter how the instruction is worded. Only a hard `deny` closes that gap, because it doesn't depend on any agent choosing correctly — the command is mechanically unreachable. The tradeoff: you always run `push`/`checkout`/`switch`/`merge`/`rebase` and `gh pr create`/`pr merge`/`release create` yourself, in your own terminal — and every commit outside `agent/*`. If your team is comfortable with the weaker guarantee, `ask` is still a valid choice — just know its limits going in.
+**Why `deny` instead of `ask`:** an earlier `ask` design (approve in chat, then a sub-agent executes) failed in real use: a sub-agent runs to completion and can't wait for your reply, so only a mechanical `deny` guarantees consent (`CLAUDE.md` §1). The tradeoff: push, checkout, switch, merge, rebase and `gh` PR/release commands — and every commit outside `agent/*` — are yours to run.
 
 ### Branching, pull requests, and merge conflicts
 
@@ -154,7 +158,7 @@ Branch strategy is a standing decision, not a per-request one: the first time an
 
 All agents default to `claude-sonnet-5` except `solutions-architect`, which uses `claude-opus-5`. The reasoning: `solutions-architect` makes the highest-stakes calls in the suite (a missed architectural risk can slip through silently, since it only escalates to you when *it* judges the impact significant) and is invoked far less often than the tactical agents — so the extra cost applies to a small slice of total usage. `orchestrator-architect` runs on every single request, so bumping its model would multiply cost across all usage for a triage decision Sonnet already handles well; it stays on Sonnet by design, not by oversight.
 
-`solutions-architect` used to also handle onboarding (`CONTEXT.md` drafting) and diagramming — both mechanical, descriptive tasks with no real judgment call, which don't justify Opus pricing. Those moved to a separate agent, `codebase-cartographer`, on `claude-haiku-4-5` (the cheapest tier — no architectural judgment involved at all), precisely so the more expensive model is only paid for the work that actually needs it. A Claude Code subagent has exactly one `model:` per file, so splitting by cost/stakes was the only way to stop paying Opus rates for work that didn't need it — this is also why the two agents' security scopes are split (`solutions-architect` for application/architecture-level security, `devops-secops-engineer` for dependency/infra) rather than one agent owning "security" broadly.
+Onboarding (`CONTEXT.md` drafting) and diagrams are mechanical, so they live in `codebase-cartographer` on `claude-haiku-4-5` instead of paying Opus rates — a subagent has one `model:` per file, so splitting by stakes was the only way. The same logic splits security: application/architecture-level to `solutions-architect`, dependency/infra to `devops-secops-engineer`.
 
 **A fourth tier, `claude-fable-5-1`, exists above Opus** — Anthropic's own guidance positions it for "demanding reasoning and long-horizon agentic work," recommended only once evals on Opus at its highest effort still fall short. It's also the slowest and most expensive tier. Two agents, `solutions-architect-deep` and `deep-research-technologist-fable`, exist purely to put that tier behind an explicit ask: each is a thin file whose only job is to read its base agent's `.md` file at runtime and follow it exactly, so the "deep" variant can never drift out of sync with the agent it mirrors — the two just run on different models. `orchestrator-architect` only ever selects one when the user's own wording asks for exceptional depth (see `SCENARIOS.md` #14-15); it never appears in the automatic diagnostic fan-out. This is deliberate: Fable is built for exactly the kind of multi-hour unattended session the ["batch scope" rule](#runaway-loops-and-unverified-claims) otherwise tries to bound, so it stays rare and opt-in rather than a default upgrade path. There's no per-invocation model override in Claude Code's subagent system today — that's why this needed separate files instead of a parameter.
 
@@ -177,13 +181,11 @@ None of this is a hallucination *detector* — Claude Code doesn't have one. It'
 - **Outside research and deep variants are explicit-only:** the research and Fable-tier agents are slower and costlier, and Fable is built for exactly the long unattended runs the batch rule bounds. Blind runs showed the orchestrator upgrading ordinary design questions to research on its own judgment, so it now needs the user's wording (`SCENARIOS.md` #15).
 - **Routing triggers live in the orchestrator, not only in agent descriptions:** several blind-run failures (security fan-out, research, screens without a frontend card, logging) came from a condition written in a specialist's own description but missing from the orchestrator, which is the one deciding. Each trigger now has one home: which cards a request needs is in `orchestrator-architect` §4; the card format is in `CLAUDE.md` §8.
 
-### Mechanical quality gate — local only (opt-in, asked once)
+### Mechanical quality gate
 
 Everything above is either a hard cap on turns or a behavioral rule — an agent is *instructed* to show evidence, but nothing stops it from being wrong in good faith. [Claude Code hooks](https://code.claude.com/docs/en/hooks) close that gap: a hook runs in Claude Code's own runtime, not the model's judgment, and can genuinely block a tool call.
 
-**This template deliberately does not create a CI/CD pipeline.** That's assumed to already exist (or be someone else's job to set up) — scaffolding one wasn't something we wanted this template responsible for. What it does ship is a local convenience: **`.claude/hooks/test-gate.sh`** — a `PreToolUse` hook that, if wired up, runs before `git commit`/`git push`, executes `.claude/hooks/run-tests.sh` (auto-detects `npm test`/`pytest`/`go test`, or hardcode your own command in it), and blocks the command (exit code 2) if tests fail.
-
-**`test-gate.sh` is not registered by default**, and it shouldn't be wired to `git commit`: agents now make checkpoint commits on `agent/*`, and checkpoints exist to save half-done work, red tests included — a test gate there would block exactly the commits they're for. The quality gate for agents will run at the completion of each card, in a future step.
+**This template deliberately does not create a CI/CD pipeline** — one is assumed to exist, and it is the gate before merge. It ships `.claude/hooks/test-gate.sh` (runs `.claude/hooks/run-tests.sh`, which auto-detects `npm test`/`pytest`/`go test`, and exits 2 on failure), but **unregistered, and it stays that way**: on `git commit` it would block the `wip` checkpoints that exist to save red-test work, and on `git push` it would never fire, since agents can't push and Claude Code hooks don't run in your terminal. The quality gate for agent work is `product-qa-reviewer`'s approval of each card.
 
 ### Release, rollback, and alerting
 
@@ -198,32 +200,28 @@ If you point this template at a project that already has code and no `CONTEXT.md
 ```text
 claude-agents-template/
 ├── .claude/
-│   ├── agents/
-│   │   ├── orchestrator-architect.md    # Triages requests and delegates via the Agent tool
-│   │   ├── product-analyst.md           # PRD/requirements → BACKLOG.md
-│   │   ├── solutions-architect.md       # Reference architecture → ARCHITECTURE.md; impact assessment → ARCHITECTURE_IMPACT.md
-│   │   ├── solutions-architect-deep.md  # Same agent, Fable-tier — explicit "go deeper" requests only
-│   │   ├── codebase-cartographer.md     # Descriptive mapping: CONTEXT.md onboarding, diagrams
-│   │   ├── backend-architect.md
-│   │   ├── frontend-engineer.md
-│   │   ├── ui-ux-design-system.md
-│   │   ├── data-telemetry-architect.md
-│   │   ├── devops-secops-engineer.md    # Also helps resolve git merge/rebase conflicts
-│   │   ├── product-qa-reviewer.md
-│   │   ├── deep-research-technologist.md         # External tech research → RESEARCH.md
-│   │   └── deep-research-technologist-fable.md   # Same agent, Fable-tier — explicit "go deeper" requests only
-│   ├── skills/
-│   │   └── discovery/SKILL.md            # /discovery: product discovery conversation → PRODUCT_BRIEF.md
+│   ├── agents/                          # 13 sub-agents (see Agent Roster)
+│   ├── skills/discovery/SKILL.md        # /discovery: product discovery conversation → PRODUCT_BRIEF.md
 │   ├── hooks/
-│   │   ├── test-gate.sh                  # PreToolUse hook: blocks git commit/push if tests fail (opt-in, local only)
-│   │   └── run-tests.sh                  # Test-runner the hook calls; auto-detects npm/pytest/go
-│   └── settings.json                    # Permission rules (git/gh commands hard-denied, not just confirmed)
+│   │   ├── git-guard.sh                 # PreToolUse: human-only git/gh in every form; commits only on agent/*
+│   │   ├── test-gate.sh                 # Unregistered test gate (see Mechanical quality gate)
+│   │   └── run-tests.sh                 # Test runner it calls; auto-detects npm/pytest/go
+│   └── settings.json                    # deny rules + git-guard registration
+├── docs/story-card-contract.md          # Story card format, rules, lifecycle (CLAUDE.md §9)
+├── schemas/story-card.schema.json       # Card frontmatter schema
+├── examples/cards/                      # Sample story cards
 ├── scripts/
 │   ├── install.sh                       # One-time copy of this template into another project
-│   └── check-agent-refs.sh              # Grep-based check that agent and skill names stay in sync across files
+│   ├── check-agent-refs.sh              # Agent/skill names stay in sync across files
+│   ├── lint-cards.py                    # Validates cards against the contract
+│   ├── cards-status.py                  # Card status board
+│   └── cardlib.py                       # Shared card parsing
+├── tests/                               # pytest suite for the scripts and git-guard
 ├── CLAUDE.md                            # Global engineering rules and guardrails
-├── CONTEXT.md.template                  # Per-project context template (stack, architecture, scripts)
+├── CONTEXT.md.template                  # Per-project context (stack, architecture, scripts)
+├── SESSION_LOG.md.template              # Append-only session log (CLAUDE.md §10)
 ├── SCENARIOS.md                         # Manual regression checklist for agent routing
+├── requirements-dev.txt                 # Card linter and test deps
 └── README.md
 ```
 
@@ -260,28 +258,34 @@ git clone https://github.com/your-org/claude-agents-template.git
 ./claude-agents-template/scripts/install.sh /path/to/my-new-project
 ```
 
-This copies `.claude/agents/`, `.claude/hooks/`, `.claude/settings.json`, and `CLAUDE.md` into the target project, and creates `CONTEXT.md` from the template only if one doesn't already exist there. The local hook is inert until `devops-secops-engineer` wires it up — see [Mechanical quality gate](#mechanical-quality-gate--local-only-opt-in-asked-once). This template doesn't scaffold a CI/CD pipeline — that's assumed to already exist in the project.
+This copies `.claude/` (agents, hooks, skills; `settings.json` is merged, not overwritten), `CLAUDE.md`, the card contract, schema and scripts, and `requirements-dev.txt` (warning only if yours differs); it creates `cards/`, `SESSION_LOG.md` and `CONTEXT.md` only if missing, and adds `__pycache__/` to `.gitignore` once. Re-running it is safe.
 
 Either way, the last step is always the same: **fill in `CONTEXT.md`** with the new project's actual stack, folder layout, and scripts — this is what `orchestrator-architect` reads before planning any work.
 
 ## 🔄 Daily Workflow
 
-1. Start Claude Code in your project root:
-   ```bash
-   claude
-   ```
-2. Describe the feature to the orchestrator:
+1. Start `claude` in your project root and describe the work:
    ```
    @orchestrator-architect Implement a password reset flow: generate a
-   time-limited token, email it to the user, add a reset-password screen,
-   and log the attempt with trace_id for observability.
+   time-limited token, email it, add a reset screen, and log the attempt.
    ```
-3. `orchestrator-architect` reads `CONTEXT.md`, writes `PLAN.md`, and delegates to `data-telemetry-architect`, `ui-ux-design-system`, `backend-architect`/`frontend-engineer`, `devops-secops-engineer`, and finally `product-qa-reviewer` — in whatever order the request actually needs.
-4. It presents the `git diff` and asks whether to commit (and push). Review it, and reply with something like:
+2. `orchestrator-architect` reads `CONTEXT.md`, writes `PLAN.md`, and delegates to the specialists the request needs, with `product-qa-reviewer` last.
+3. On an `agent/*` branch you created, it makes a checkpoint commit per card that passes; anywhere else it commits nothing. Either way it shows the `git diff` (or `git log` of the checkpoints) and a copy-pasteable block of what's left for you: commit if needed, push, and `gh pr create` if you ask for a PR. Agents never push, merge, or open PRs.
+
+### Card-driven workflow
+
+1. Write a card in `cards/<ID>-<slug>.md` following `docs/story-card-contract.md`.
+2. Lint it: `python3 scripts/lint-cards.py cards/` — fix every error before asking for it.
+3. Start the session by the protocol (`CLAUDE.md` §10): last `SESSION_LOG.md` entry, linter, `scripts/cards-status.py`, tests. A red linter or suite gets fixed first.
+4. Create the branch yourself and ask for one card at a time:
+   ```bash
+   git switch -c agent/CAT-002
    ```
-   Looks good, commit and push it.
    ```
-   Claude Code will still show its own confirmation prompt for the `git commit`/`git push` command before running it — that's `.claude/settings.json` doing its job as the final check.
+   @orchestrator-architect implement CAT-002
+   ```
+   A card with open questions stops with the list; a missing card stops too. Each card that passes ends in a checkpoint like `feat(CAT-002): render category listing`.
+5. End by the protocol: card `status:` updated, a `wip(...)` checkpoint for unfinished work, a `SESSION_LOG.md` entry. Then review `git log`, push, and open the PR yourself. (If your project runs commitlint, allow the `wip` type: hooks can't be skipped.)
 
 ## 📋 Handling a PRD or a Large/Ambiguous Request
 
