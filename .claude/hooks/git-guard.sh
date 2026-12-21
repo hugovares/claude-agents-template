@@ -8,11 +8,15 @@
 #   `git push [-u|--set-upstream] origin <current branch>` with the current branch agent/*.
 #   Anything else is human-only: another branch or remote, main, a refspec with `:` or `+`,
 #   HEAD, any other option (--force, --force-with-lease, --delete, --all, --mirror, --tags,
-#   --no-verify, ...) and any git -c/--config-env (e.g. -c core.hooksPath= would skip the
+#   --no-verify, ...) and any git -c/--config-env (e.g. -c core.hooksPath= would skip
 #   git's pre-push hook).
+# - gh pr create, main session only: a draft (--draft/-d) with --base main (-B main), from the
+#   current agent/* branch. Blocked: no --draft (or --draft=false), another or no base, --web,
+#   --head other than the current branch, -R/--repo/--hostname.
 # - human-only, on every branch: git checkout/switch/merge/rebase/pull, worktree add,
 #   commit-tree, update-ref, symbolic-ref that writes (two args or -d), branch -f/-d/-D/-m/-M/
-#   -c/-C; gh pr merge, gh release create, gh repo sync, and gh api with a write method
+#   -c/-C; gh pr ready, gh pr merge, gh pr review --approve/-a, gh release create, gh repo sync,
+#   and gh api with a write method
 #   (-X POST/PUT/PATCH/DELETE, or -f/-F/--field/--raw-field/--input without -X GET).
 # - human-only, terraform and tofu alike (TF_POLICIES): apply, destroy, import, refresh, taint,
 #   untaint, force-unlock, test (it applies real resources); state rm/mv/push/replace-provider;
@@ -22,7 +26,8 @@
 #   output, state list/show, workspace list/show, ...) is allowed.
 # Guarded commands are caught in every form the parser recognizes — permissions.deny only
 # matches the literal text `git checkout ...`, so `git -C . checkout` or `cd x && git checkout`
-# slip past it; git push has no deny entry at all (it would also block the allowed form).
+# slip past it; git push and gh pr create have no deny entry at all (it would also block their
+# allowed form).
 # Exit 2 blocks the tool call; the message on stderr goes back to the agent. Silent (exit 0)
 # when it allows.
 #
@@ -253,6 +258,92 @@ def push_policy(call: GitCall) -> list[str]:
     return problems
 
 
+PR_BASE = "main"
+PR_ALLOWED = f"`gh pr create --draft --base {PR_BASE} ...` from an {AGENT_BRANCHES} branch"
+# gh pr create / gh pr review options that take a value (pflag: --x v, --x=v, -x v, -xv).
+GH_PR_LONG_WITH_VALUE = {"title", "body", "body-file", "base", "head", "assignee", "label", "milestone",
+                         "project", "reviewer", "template", "recover", "repo"}
+GH_PR_SHORT_WITH_VALUE = set("tbFBHalmprTR")
+
+
+def gh_flags(args: list[str]) -> list[tuple[str, str | None]]:
+    """(name, value) per option, as gh's pflag parser reads them; long names without `--`,
+    short ones as one letter. Short boolean flags may cluster (-dw); a value ends a cluster."""
+    found: list[tuple[str, str | None]] = []
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        i += 1
+        if arg == "--":
+            break
+        if arg.startswith("--"):
+            name, eq, value = arg[2:].partition("=")
+            if not eq and name in GH_PR_LONG_WITH_VALUE:
+                value, i = (args[i] if i < len(args) else ""), i + 1
+            found.append((name, value if (eq or name in GH_PR_LONG_WITH_VALUE) else None))
+        elif arg.startswith("-") and len(arg) > 1:
+            for pos, ch in enumerate(arg[1:], start=1):
+                rest = arg[pos + 1:]
+                if rest.startswith("="):  # -d=false, -Bmain's sibling -B=main
+                    found.append((ch, rest[1:]))
+                    break
+                if ch in GH_PR_SHORT_WITH_VALUE:
+                    if rest:
+                        value = rest
+                    else:
+                        value, i = (args[i] if i < len(args) else ""), i + 1
+                    found.append((ch, value))
+                    break
+                found.append((ch, None))
+    return found
+
+
+def gh_bool(flags: list[tuple[str, str | None]], names: set[str]) -> bool:
+    """A boolean flag's final value: pflag lets the last occurrence win and reads --x=false."""
+    result = False
+    for name, value in flags:
+        if name in names:
+            result = value is None or value.strip().lower() not in ("false", "0", "f")
+    return result
+
+
+def gh_pr_create_policy(call: GitCall) -> list[str]:
+    """Only a draft PR into main, from the current agent/* branch, from the main session."""
+    blocked = "gh pr create is blocked"
+    problems = main_session_only("gh pr create")
+    flags = gh_flags(call.args)
+    names = {n for n, _ in flags}
+    values = {n: v for n, v in flags}
+    if call.config or names & {"R", "repo"}:
+        problems.append(f"{blocked} with -R/--repo/--hostname: the PR goes to this clone's own "
+                        f"repository. Allowed: {PR_ALLOWED}.")
+    if not gh_bool(flags, {"d", "draft"}):
+        problems.append(f"{blocked} without --draft: only a draft PR is allowed; marking it ready "
+                        f"and merging are human-only. Allowed: {PR_ALLOWED}.")
+    if gh_bool(flags, {"w", "web"}):
+        problems.append(f"{blocked} with --web: it finishes the PR in a browser, outside this check. "
+                        f"Allowed: {PR_ALLOWED}.")
+    base = values.get("base", values.get("B"))
+    if base != PR_BASE:
+        problems.append(f"{blocked}: the base must be given as --base {PR_BASE} "
+                        f"({'none given' if base is None else f'got {base}'}). Allowed: {PR_ALLOWED}.")
+    problems += require_agent_branch(call, "gh pr create", verb="open a pull request")
+    head = values.get("head", values.get("H"))
+    if head is not None and not problems:
+        branch, _ = branch_of(call.repo_dir)
+        if head != branch:
+            problems.append(f"{blocked} with --head {head}: the PR must come from the current branch "
+                            f"'{branch}'. Allowed: {PR_ALLOWED}.")
+    return problems
+
+
+def gh_pr_review_policy(call: GitCall) -> list[str]:
+    """Comments and change requests are fine; approving is the human's review."""
+    if gh_bool(gh_flags(call.args), {"a", "approve"}):
+        return human_only("gh pr review --approve")(call)
+    return []
+
+
 def human_only(command: str) -> Callable[[GitCall], list[str]]:
     def policy(_call: GitCall) -> list[str]:
         return [f"{command} is blocked for every agent, in every form (-C, cd, bash -c, ...): "
@@ -407,7 +498,7 @@ TF_POLICIES: dict[str, Callable[[GitCall], list[str]]] = {
 
 
 HUMAN_ONLY = ["checkout", "switch", "merge", "rebase", "pull", "commit-tree", "update-ref"]
-HUMAN_ONLY_GH = ["gh pr create", "gh pr merge", "gh release create", "gh repo sync"]
+HUMAN_ONLY_GH = ["gh pr ready", "gh pr merge", "gh release create", "gh repo sync"]
 AGENT_BRANCH_ONLY = ["cherry-pick", "revert", "am"]
 
 POLICIES: dict[str, Callable[[GitCall], list[str]]] = {
@@ -418,6 +509,8 @@ POLICIES: dict[str, Callable[[GitCall], list[str]]] = {
     "symbolic-ref": symbolic_ref_policy,
     "reset": reset_policy,
     "gh api": gh_api_policy,
+    "gh pr create": gh_pr_create_policy,
+    "gh pr review": gh_pr_review_policy,
     **{sub: human_only(f"git {sub}") for sub in HUMAN_ONLY},
     **{sub: agent_branch_only(f"git {sub}") for sub in AGENT_BRANCH_ONLY},
     **{cmd: human_only(cmd) for cmd in HUMAN_ONLY_GH},
@@ -555,11 +648,16 @@ GH_OPTS_WITH_VALUE = {"-R", "--repo", "--hostname"}
 def parse_gh(words: list[str], cwd: str | None) -> GitCall | None:
     """`gh [flags] <group> [flags] <command> ...` -> GitCall("gh <group> <command>")."""
     positional, i = [], 1
+    targets: dict[str, str] = {}  # -R/--repo/--hostname before the command: another repository
     while i < len(words) and len(positional) < 2:
         w = words[i]
         if w in GH_OPTS_WITH_VALUE:
+            targets[w.lstrip("-")] = words[i + 1] if i + 1 < len(words) else ""
             i += 2
             continue
+        if w.startswith(("--repo=", "--hostname=")):
+            name, _, value = w[2:].partition("=")
+            targets[name] = value
         if not w.startswith("-"):
             positional.append(w)
             if positional == ["api"]:  # `gh api [flags] <endpoint>`: its policy reads every arg
@@ -567,7 +665,7 @@ def parse_gh(words: list[str], cwd: str | None) -> GitCall | None:
         i += 1
     if len(positional) < 2:
         return None
-    return GitCall("gh " + " ".join(positional), words[i:], {}, cwd)
+    return GitCall("gh " + " ".join(positional), words[i:], targets, cwd)
 
 
 def tf_tool(word: str) -> str | None:

@@ -46,7 +46,7 @@ for key in ("ask", "deny", "allow"):
 # Denies earlier template versions added and the template dropped: git-guard.sh now allows a
 # narrow form of each, which a literal deny would block too. Removed even if the project added
 # the same entry itself (they can't be told apart).
-RETIRED_DENIES = ["Bash(git push *)"]
+RETIRED_DENIES = ["Bash(git push *)", "Bash(gh pr create *)"]
 if "deny" in perms:
     perms["deny"] = [e for e in perms["deny"] if e not in RETIRED_DENIES]
 # The guard hook was renamed commit-guard.sh -> git-guard.sh: drop the old registration.

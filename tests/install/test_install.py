@@ -193,3 +193,15 @@ def test_reinstall_removes_the_old_git_push_deny_and_keeps_the_rest(tmp_path):
 def test_fresh_install_has_no_git_push_deny(tmp_path):
     install(tmp_path)
     assert "Bash(git push *)" not in deny_list(tmp_path)
+
+
+def test_reinstall_removes_the_old_gh_pr_create_deny_and_adds_ready(tmp_path):
+    (tmp_path / ".claude").mkdir()
+    old = {"permissions": {"deny": ["Bash(gh pr create *)", "Bash(gh pr merge *)"]}}
+    (tmp_path / ".claude" / "settings.json").write_text(json.dumps(old))
+    install(tmp_path)
+    install(tmp_path)
+    deny = deny_list(tmp_path)
+    assert "Bash(gh pr create *)" not in deny
+    assert deny.count("Bash(gh pr merge *)") == 1
+    assert deny.count("Bash(gh pr ready *)") == 1

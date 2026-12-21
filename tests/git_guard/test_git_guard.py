@@ -518,3 +518,80 @@ def test_tf_reading_commands_are_allowed(tmp_path, tool, args):
 ])
 def test_tf_text_is_not_a_command(tmp_path, command):
     assert_allowed(guard(command, tmp_path))
+
+
+# ---------- gh pr: a draft into main from the card's branch; ready/merge/approve stay human ----------
+
+@pytest.mark.parametrize("command", [
+    'gh pr create --draft --base main --title "feat(X): y" --body "z"',
+    'gh pr create -d -B main -t "feat(X): y" -b "z"',
+    "gh pr create --draft --base=main --fill",
+    "gh pr create -dB main --fill",
+    "gh pr create -B=main -d --fill",
+    "gh pr create --base main --fill --draft",
+    "gh pr create --draft --base main --head agent/x --fill",
+    "gh pr create --draft --base main --body-file pr.md --title t",
+    'gh pr create --draft --base main --title "-w --web" --body "--draft=false"',
+    'gh pr create --draft --base main --title t --body "$(cat <<\'EOF\'\n## Summary\nEOF\n)"',
+    "cd . && /opt/homebrew/bin/gh pr create --draft --base main --fill",
+    "gh pr view 1",
+    "gh pr list",
+    "gh pr review 1 --comment -b looks-ok",
+    "gh pr review 1 --request-changes -b fix-it",
+])
+def test_draft_pr_into_main_from_the_agent_branch_is_allowed(agent_repo, command):
+    assert_allowed(guard(command, agent_repo))
+
+
+@pytest.mark.parametrize("command,fragment", [
+    ("gh pr create --fill", "without --draft"),
+    ("gh pr create --base main --fill", "without --draft"),
+    ("gh pr create --draft=false --base main --fill", "without --draft"),
+    ("gh pr create -d=false -B main --fill", "without --draft"),
+    ("gh pr create --draft --base main --draft=false --fill", "without --draft"),
+    ('gh pr create --title "--draft" --base main', "without --draft"),
+    ("gh pr create --draft --fill", "none given"),
+    ("gh pr create --draft --base develop --fill", "got develop"),
+    ("gh pr create --draft -B release --fill", "got release"),
+    ("gh pr create --draft --base main --web", "with --web"),
+    ("gh pr create -dw -B main", "with --web"),
+    ("gh pr create --draft --base main --head agent/y --fill", "with --head agent/y"),
+    ("gh pr create --draft --base main -H main --fill", "with --head main"),
+    ("gh pr create --draft --base main -R other/repo --fill", "-R/--repo"),
+    ("gh -R other/repo pr create --draft --base main --fill", "-R/--repo"),
+    ("gh pr --repo=other/repo create --draft --base main --fill", "-R/--repo"),
+    ("gh --hostname ghe.example.com pr create --draft --base main --fill", "-R/--repo"),
+])
+def test_other_pr_create_forms_are_blocked(agent_repo, command, fragment):
+    assert_blocked(guard(command, agent_repo), "gh pr create is blocked", fragment)
+
+
+@pytest.mark.parametrize("branch", ["main", "feature/x"])
+def test_draft_pr_is_blocked_outside_an_agent_branch(tmp_path, branch):
+    repo = make_repo(tmp_path / "r", branch)
+    assert_blocked(guard("gh pr create --draft --base main --fill", repo),
+                   f"current branch is '{branch}'", "open a pull request on agent/*")
+
+
+def test_draft_pr_is_blocked_in_a_subagent(agent_repo):
+    assert_blocked(guard("gh pr create --draft --base main --fill", agent_repo, agent_id="a1b2"),
+                   "gh pr create is blocked in a subagent")
+
+
+@pytest.mark.parametrize("command,fragment", [
+    ("gh pr ready 12", "gh pr ready is blocked"),
+    ("gh pr ready", "gh pr ready is blocked"),
+    ("gh pr merge 12 --squash", "gh pr merge is blocked"),
+    ("gh pr review 12 --approve", "gh pr review --approve is blocked"),
+    ("gh pr review 12 -a", "gh pr review --approve is blocked"),
+    ('gh pr review -ab "lgtm" 12', "gh pr review --approve is blocked"),
+    ('bash -c "gh pr ready 12"', "gh pr ready is blocked"),
+])
+def test_ready_merge_and_approve_stay_human_only(agent_repo, command, fragment):
+    assert_blocked(guard(command, agent_repo), fragment)
+
+
+def test_template_denies_ready_and_no_longer_denies_pr_create_literally():
+    deny = json.loads((REPO_ROOT / ".claude" / "settings.json").read_text())["permissions"]["deny"]
+    assert "Bash(gh pr create *)" not in deny
+    assert {"Bash(gh pr ready *)", "Bash(gh pr merge *)"} <= set(deny)
