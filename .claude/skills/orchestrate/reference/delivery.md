@@ -34,5 +34,36 @@ Fill the `SESSION_LOG.md` `Metrics:` block (format in `SESSION_LOG.md.template`)
 - `agents`: the script's lines, one per specialist type with `model=` read from its transcripts, each followed by `duration=` from its Agent tool results (`?` if absent). There is no orchestrator line: orchestration runs in this session.
 - `session_total`: the script's line — the main session plus every subagent — followed by `duration=` (end time minus the start time recorded at session start, both from `date`).
 
+## Push and draft PR
+On an `agent/*` branch, once the session's last checkpoint is made (`session-protocol.md` §End step 5), publish it for review. Only these commands, only from this session — `git-guard.sh` blocks every other form, and the git pre-push hook checks the push again:
+1. `git push -u origin <current branch>`. If it's refused (the pre-push hook found a secret, gitleaks is missing, the remote rejected it, no credentials), stop: show the human the refusal as printed and ask how to proceed (counts toward `human_interventions`). Never retry another way — another remote or refspec, `--no-verify`, `git -c`, a script.
+2. `gh pr view --json url,isDraft` — if this branch already has a PR, the push updated it: don't open another; give its URL in the hand-off.
+3. Otherwise open it as a draft into `main`, the body passed inline so nothing is written to the repository:
+   ````bash
+   gh pr create --draft --base main --title "feat(CAT-002): browse products by category" --body "$(cat <<'EOF'
+   ## Card
+   CAT-002 — <the card's title and goal, two or three lines from the card>
+
+   ## Acceptance criteria
+   | Criterion | Status |
+   | --- | --- |
+   | AC-1 <short name> | PASS |
+   | AC-2 <short name> | PENDING-PLATFORM |
+
+   ## Pending platform proof
+   AC-2: <proof steps, verbatim from product-qa-reviewer>
+
+   ## Session
+   <outcome> — see the SESSION_LOG.md entry "<its heading>".
+   EOF
+   )"
+   ````
+   Title: Conventional Commits with the card ID as scope (`feat`, or `fix` for a defect card). Statuses are `product-qa-reviewer`'s latest per-criterion verdicts; a criterion with no verdict yet (a `wip` session) is `not reviewed`. No pending proof → write `None.` under that heading. Like everything on disk, the PR is in English (`CLAUDE.md` §2).
+   If the base isn't `main` (the project's default branch is another), don't open it: give the human the drafted title and body instead.
+
+Off `agent/*` nothing was committed, so there is nothing to push: the hand-off gives the human the commands instead.
+
 ## Hand-off
-Run `git diff` (or `git log` of the checkpoints) and summarize. If any criterion is `PENDING-PLATFORM`, list its proof steps first, and say the card stays `in_progress` until the human proves it, fills `Human proof:` (and `Human decision:` if they made a call) in the `SESSION_LOG.md` entry, and marks it `done`. Give the human a copy-pasteable block of what's left to run: add and commit with a drafted Conventional Commits message off `agent/*` (for card work, also suggest `agent/<card-id>` next time, so checkpoints are possible); push, and `gh pr create` with a drafted title/description when relevant.
+Run `git diff` (or `git log` of the checkpoints) and summarize. If any criterion is `PENDING-PLATFORM`, list its proof steps first, and say the card stays `in_progress` until the human proves it, fills `Human proof:` (and `Human decision:` if they made a call) in the `SESSION_LOG.md` entry, and marks it `done`.
+- **Draft PR opened or updated:** give its URL and the human's next steps: review it on GitHub; mark it ready for review (`gh pr ready <number>` or the button — that's what triggers automatic reviewers, if the repository has any); then decide the merge. Ready, approval and merge are theirs alone.
+- **Off `agent/*`:** give a copy-pasteable block of what's left to run: add and commit with a drafted Conventional Commits message (for card work, also suggest `agent/<card-id>` next time, so checkpoints and the draft PR are possible); push, and `gh pr create --draft` with a drafted title/description when relevant.

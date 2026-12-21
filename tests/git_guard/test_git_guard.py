@@ -595,3 +595,25 @@ def test_template_denies_ready_and_no_longer_denies_pr_create_literally():
     deny = json.loads((REPO_ROOT / ".claude" / "settings.json").read_text())["permissions"]["deny"]
     assert "Bash(gh pr create *)" not in deny
     assert {"Bash(gh pr ready *)", "Bash(gh pr merge *)"} <= set(deny)
+
+
+# ---------- the skill's own publish commands pass the guard ----------
+
+DELIVERY = REPO_ROOT / ".claude" / "skills" / "orchestrate" / "reference" / "delivery.md"
+
+
+def delivery_pr_command() -> str:
+    """The `gh pr create` example in delivery.md §Push and draft PR, as the session would run it."""
+    text = DELIVERY.read_text()
+    block = text.split("````bash\n", 1)[1].split("````", 1)[0]
+    return "\n".join(line[3:] if line.startswith("   ") else line for line in block.splitlines())
+
+
+def test_the_skills_push_and_draft_pr_commands_are_allowed(tmp_path):
+    repo = make_repo(tmp_path / "r", "agent/CAT-002")
+    assert "git push -u origin <current branch>" in DELIVERY.read_text()
+    assert_allowed(guard("git push -u origin agent/CAT-002", repo))
+    command = delivery_pr_command()
+    assert command.startswith("gh pr create --draft --base main")
+    assert_allowed(guard(command, repo))
+    assert_blocked(guard(command.replace("--draft ", ""), repo), "without --draft")

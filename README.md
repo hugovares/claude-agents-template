@@ -71,13 +71,13 @@ The suite follows a **Coordinator/Orchestrator pattern**, with the coordinator i
                  [ checkpoint commit per card ]  <-- only on an agent/* branch you created
                                  │
                                  ▼
-               [ git diff / git log on screen ]  <-- plus the commands left for you
+        [ push agent/<card> + open a draft PR ]  <-- main session only; pre-push hook: no main, no secrets
                                  │
                                  ▼
-                      [ you run it yourself ]    <-- push/merge/PR are hard-denied for every agent
+        [ you review, mark ready, and merge ]    <-- ready/approve/merge are denied for every agent
 ```
 
-No agent pushes, merges, or opens a PR, in any invocation form — see [Guardrails](#-guardrails).
+On an `agent/*` branch the `/orchestrate` session pushes that branch and opens a **draft** PR into `main`; nothing else is pushed, and no agent marks a PR ready, approves or merges it, in any invocation form — the merge is your gate. See [Guardrails](#-guardrails).
 
 Only the main session delegates: no agent file lists the `Agent` tool (`scripts/check-agent-refs.sh` fails if one does). Every specialist works within its own lane and reports back to the session running `/orchestrate`.
 
@@ -121,7 +121,7 @@ Each file's `description` field is written so Claude Code can also route work to
 | Architecture/performance/security audit | Diagnostic (read-only) | "What architectural improvements would you recommend?" |
 | System diagram | Diagnostic (read-only) | "Draw the current system architecture." |
 | Onboarding into an existing codebase | Onboarding check (before triage) | "Let's start using this on the existing app." |
-| Opening a PR after you push | Direct/Analysis, versioning step | (asked separately; you run `gh pr create`) |
+| Opening a PR | Session end on `agent/*` | Automatic: the branch is pushed and a draft PR opened; you mark it ready and merge |
 | Request citing a story card | Direct (A) if the card is valid; stops on open questions or a missing card | "Implement CAT-002." |
 | Legacy codebase review (understand + modernize/optimize/test/security) | Onboarding, then Diagnostic (multi-specialist) | "I inherited this repo — what should we improve?" |
 | Test-quality audit (is test coverage actually meaningful?) | Diagnostic (read-only) | "How good are our tests on the payment module, really?" |
@@ -167,7 +167,7 @@ Everything that lands on `main` stays **human-only**. Agents may make checkpoint
 
 ### Branching, pull requests, and merge conflicts
 
-Branch strategy is a standing decision, not a per-request one: the first time any request reaches implementation, `/orchestrate` asks once — feature/fix branch + PR by default, direct on the current branch, or something conditional — and records the answer in `CONTEXT.md` §6. Every request after that follows it silently, no re-asking. When the recorded strategy calls for a branch, it proposes a `feature/<slug>` or `fix/<slug>` name and, once code is ready, hands you a copy-pasteable block: the branch command, the commit (with a drafted Conventional Commits message), the push, and — only if you separately ask for a PR — a `gh pr create` with a drafted title/description. You run all of it yourself. If you get stuck on a merge/rebase conflict, `devops-secops-engineer` can help: it reads both sides and edits the conflicting files to resolve the markers, but it doesn't run `git add`/`commit`/`merge`/`rebase` itself either — you finish with the commands it gives you.
+Branch strategy is a standing decision, not a per-request one: the first time any request reaches implementation, `/orchestrate` asks once — feature/fix branch + PR by default, direct on the current branch, or something conditional — and records the answer in `CONTEXT.md` §6. Every request after that follows it silently, no re-asking. When the recorded strategy calls for a branch, it proposes a `feature/<slug>` or `fix/<slug>` name and, once code is ready, hands you a copy-pasteable block: the branch command, the commit (with a drafted Conventional Commits message), the push, and — only if you separately ask for a PR — a `gh pr create --draft` with a drafted title/description. You run all of it yourself. Card work on an `agent/<card-id>` branch is the exception: there the session pushes the branch and opens the draft PR itself (see the card-driven workflow below), and marking it ready and merging stay yours. If you get stuck on a merge/rebase conflict, `devops-secops-engineer` can help: it reads both sides and edits the conflicting files to resolve the markers, but it doesn't run `git add`/`commit`/`merge`/`rebase` itself either — you finish with the commands it gives you.
 
 ### Model per agent (cost vs. quality)
 
@@ -298,7 +298,7 @@ Either way, the last step is always the same: **fill in `CONTEXT.md`** with the 
    time-limited token, email it, add a reset screen, and log the attempt.
    ```
 2. The skill reads `CONTEXT.md`, writes `PLAN.md`, and delegates to the specialists the request needs, with `product-qa-reviewer` last.
-3. On an `agent/*` branch you created, it makes a checkpoint commit per card that passes; anywhere else it commits nothing. Either way it shows the `git diff` (or `git log` of the checkpoints) and a copy-pasteable block of what's left for you: commit if needed, push, and `gh pr create` if you ask for a PR. Agents never push, merge, or open PRs.
+3. On an `agent/*` branch you created, it makes a checkpoint commit per card that passes; anywhere else it commits nothing. On `agent/*` it then pushes that branch and opens a draft PR into `main`, and the hand-off gives you its URL; anywhere else it shows the `git diff` and a copy-pasteable block of what's left for you: commit, push, and `gh pr create --draft` if you ask for a PR. Agents never mark a PR ready, approve or merge it.
 
 ### Card-driven workflow
 
@@ -318,7 +318,7 @@ Either way, the last step is always the same: **fill in `CONTEXT.md`** with the 
    If you find yourself typing the same addition on every card, it belongs in the template (`CONTEXT.md`, the skill, or the card contract) instead: repeated instructions are friction and noise in the metrics.
 
    The skill starts with the session protocol (`.claude/skills/orchestrate/reference/session-protocol.md`): last `SESSION_LOG.md` entry, the local tools listed in `CONTEXT.md` §5 and named by the card (a missing one stops with a question; nothing is installed), linter, `scripts/cards-status.py`, tests — a red linter or suite gets fixed first. A card with open questions stops with the list; a missing card stops too. Each card that passes ends in a checkpoint like `feat(CAT-002): render category listing`.
-4. It ends by the same protocol: card `status:` updated, a `SESSION_LOG.md` entry headed with the local time and offset from `date` (`## 2026-12-21 14:05 -03:00 — CAT-002`) and its `Metrics:` block, then a `wip(...)` checkpoint holding both if work is unfinished. Then review `git log`, push, and open the PR yourself. (If your project runs commitlint, allow the `wip` type: hooks can't be skipped.)
+4. It ends by the same protocol: card `status:` updated, a `SESSION_LOG.md` entry headed with the local time and offset from `date` (`## 2026-12-21 14:05 -03:00 — CAT-002`) and its `Metrics:` block, then a `wip(...)` checkpoint holding both if work is unfinished. Then it pushes `agent/CAT-002` and opens a draft PR into `main` (or updates the one already open): a Conventional Commits title, and a body with the card's summary, each criterion's status (`PASS` or `PENDING-PLATFORM`) and the pending proof steps. The hand-off tells you what's next: review the PR on GitHub, mark it ready for review (that's what triggers automatic reviewers, if you have any) and decide the merge. If the push is refused — the pre-push hook found a secret, or gitleaks isn't installed — the session stops and shows you why instead. (If your project runs commitlint, allow the `wip` type: hooks can't be skipped.)
 
 ## 📋 Handling a PRD or a Large/Ambiguous Request
 

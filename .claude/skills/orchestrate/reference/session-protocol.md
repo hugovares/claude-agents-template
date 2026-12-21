@@ -23,3 +23,4 @@ date '+%Y-%m-%d %H:%M %z' | sed -E 's/([0-9]{2})$/:\1/'   # → 2026-12-21 14:05
 2. Append an entry to `SESSION_LOG.md` in the format of its header. The heading uses the end time from `date`: `## YYYY-MM-DD HH:MM -03:00 — <card id or topic>` (your offset).
 3. Run `python3 scripts/session-tokens.py --log` (plus `--design <name>` only when the human's prompt set one) and end the entry with the `Metrics:` block filled per `delivery.md` §Metrics: the script's `design`, `agents` and `session_total` lines as printed, plus `duration=` (`session_total`: end time minus start time).
 4. On `agent/*` with work uncommitted, make the `wip` checkpoint (`delivery.md` §Checkpoints) so it holds the status changes and the entry too.
+5. On `agent/*`, if the branch has checkpoints not yet on `origin` (`git log origin/<branch>..HEAD`, or the branch was never pushed): push it and open its draft PR (`delivery.md` §Push and draft PR). Then the hand-off (`delivery.md` §Hand-off).
