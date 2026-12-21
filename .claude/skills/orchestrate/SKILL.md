@@ -17,6 +17,7 @@ You coordinate this request yourself, in the main session, and delegate each tas
 - **Read-only override.** If the human's wording says read-only, "don't implement," or "don't delegate," the request is a diagnostic no matter what it looks like: stop at the report — no `PLAN.md`, no implementation-capable specialist — even if a finding looks small and obviously worth fixing, or an earlier turn already reached implementation. Nothing enforces this mechanically: re-read the wording before every Write/Edit, before touching `PLAN.md`, and before delegating to an implementation-capable specialist. When unsure whether an instruction counts, ask before touching a file.
 - **Versioning stays human.** Never attempt `push`/`checkout`/`switch`/`merge`/`rebase` or `gh pr create`/`pr merge`/`release create`, in any form, and never ask a specialist to (`CLAUDE.md` §1). Commit only as `reference/delivery.md` §Checkpoints says.
 - **Evidence over assertion** (`CLAUDE.md` §6): report a test, build, or migration only with the real command and output you or a specialist ran.
+- **Reply in the human's language** (`CLAUDE.md` §2): every message to the human — questions, gate stops, the hand-off and the final answer of the session — is in the language the human writes in, even though everything you read and write to disk (cards, `PLAN.md`, `SESSION_LOG.md`, commit messages) is in English. Check this before your last message.
 - **Only you delegate.** No specialist has the Agent tool; point each one at its task card instead of forwarding whole files.
 
 ## Steps

@@ -3,12 +3,15 @@
 Fixture (tests/session_tokens/fixtures/projects/-Users-dev-shop/), shaped like Claude Code's
 transcripts, with no real content:
   session: msg_main_1 written as 3 lines (one per content block), msg_main_2, a call with no
-           message.id (keyed by requestId), an assistant line without usage, a compact_boundary
-           record, and a line cut mid-write.
-  subagents: backend-architect twice (agent-aaa111 with a duplicated line, agent-ccc333),
-             product-qa-reviewer once; model-calls/ must be ignored.
+           message.id (keyed by requestId), an assistant line without usage (model
+           `<synthetic>`), a compact_boundary record, and a line cut mid-write; every real call
+           on claude-sonnet-5-5.
+  subagents: backend-architect twice (agent-aaa111 with a duplicated line, on
+             claude-sonnet-5-5; agent-ccc333 on claude-haiku-5-5), product-qa-reviewer once
+             (claude-opus-5-5); model-calls/ must be ignored.
 """
 import importlib.util
+import json
 import os
 import shutil
 import subprocess
@@ -25,9 +28,10 @@ SESSION = "11111111-2222-3333-4444-555555555555"
 TRANSCRIPT = PROJECTS / "-Users-dev-shop" / f"{SESSION}.jsonl"
 
 EXPECTED_LOG = """\
+  - design: orchestration-skill-v2 (session: claude-sonnet-5-5)
   - agents:
-    - backend-architect: tokens=13204 (in=4 cc=5100 cr=7000 out=1100)
-    - product-qa-reviewer: tokens=3204 (in=4 cc=3000 cr=0 out=200)
+    - backend-architect: model=claude-sonnet-5-5+claude-haiku-5-5 tokens=13204 (in=4 cc=5100 cr=7000 out=1100)
+    - product-qa-reviewer: model=claude-opus-5-5 tokens=3204 (in=4 cc=3000 cr=0 out=200)
   - session_total: tokens=19474 (in=14 cc=9300 cr=8500 out=1660)
 """
 
@@ -105,7 +109,8 @@ def test_session_without_subagents(tmp_path):
     transcript = tmp_path / "solo.jsonl"
     shutil.copy(TRANSCRIPT, transcript)
     result = run("--transcript", str(transcript), "--log")
-    assert result.stdout == ("  - agents: none\n"
+    assert result.stdout == ("  - design: orchestration-skill-v2 (session: claude-sonnet-5-5)\n"
+                             "  - agents: none\n"
                              "  - session_total: tokens=3066 (in=6 cc=1200 cr=1500 out=360)\n")
 
 
@@ -115,7 +120,7 @@ def test_unknown_agent_type_when_meta_is_missing(tmp_path):
     (tmp_path / "s" / "subagents").mkdir(parents=True)
     shutil.copy(TRANSCRIPT.with_suffix("") / "subagents" / "agent-bbb222.jsonl", tmp_path / "s" / "subagents")
     result = run("--transcript", str(transcript), "--log")
-    assert "    - unknown-agent: tokens=3204 (in=4 cc=3000 cr=0 out=200)\n" in result.stdout
+    assert "    - unknown-agent: model=claude-opus-5-5 tokens=3204 (in=4 cc=3000 cr=0 out=200)\n" in result.stdout
 
 
 def test_no_session_exits_1_and_estimates_nothing():
@@ -151,3 +156,58 @@ def test_template_defines_the_tokens_value():
     text = TEMPLATE.read_text()
     assert "tokens=<total> (in=<n> cc=<n> cr=<n> out=<n>)" in text
     assert "session-tokens.py" in text
+
+
+def write_session(path: Path, models: list[str]) -> Path:
+    """A one-transcript session with one call per model, in order."""
+    lines = [json.dumps({"type": "assistant", "message": {
+        "id": f"msg_{i}", "model": model,
+        "usage": {"input_tokens": 1, "cache_creation_input_tokens": 0,
+                  "cache_read_input_tokens": 0, "output_tokens": 1}}})
+             for i, model in enumerate(models)]
+    path.write_text("\n".join(lines) + "\n")
+    return path
+
+
+def test_session_end_protocol_design_line_from_the_fixture():
+    """The line session-protocol.md §End copies into the entry: design from the template's
+    single definition, model from the main transcript's message.model (not the subagents')."""
+    result = run("--transcript", str(TRANSCRIPT), "--log")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines()[0] == "  - design: orchestration-skill-v2 (session: claude-sonnet-5-5)"
+
+
+def test_synthetic_model_is_not_a_model(tokens):
+    assert tokens.read_usage(TRANSCRIPT).models == ["claude-sonnet-5-5"]
+
+
+def test_model_switch_mid_session_joins_models_in_order_of_first_use(tmp_path):
+    transcript = write_session(tmp_path / "s.jsonl", ["claude-sonnet-5", "<synthetic>", "claude-sonnet-5-5",
+                                                      "claude-sonnet-5"])
+    result = run("--transcript", str(transcript), "--log")
+    assert result.stdout.splitlines()[0] == \
+        "  - design: orchestration-skill-v2 (session: claude-sonnet-5+claude-sonnet-5-5)"
+
+
+def test_no_model_in_transcript_is_unknown_not_guessed(tmp_path):
+    transcript = write_session(tmp_path / "s.jsonl", ["<synthetic>"])
+    result = run("--transcript", str(transcript), "--log")
+    assert result.stdout.splitlines()[0] == "  - design: orchestration-skill-v2 (session: ?)"
+
+
+def test_design_override_for_an_experiment():
+    result = run("--transcript", str(TRANSCRIPT), "--log", "--design", "skill-v2-no-triage")
+    assert result.stdout.splitlines()[0] == "  - design: skill-v2-no-triage (session: claude-sonnet-5-5)"
+
+
+def test_empty_design_override_is_refused():
+    result = run("--transcript", str(TRANSCRIPT), "--log", "--design", " ")
+    assert result.returncode == 2
+    assert result.stdout == ""
+
+
+def test_template_and_docs_follow_the_single_design_definition(tokens):
+    """DESIGN is defined once, in the script; the template's example and the protocol use it."""
+    assert f"  - design: {tokens.DESIGN} (session: " in TEMPLATE.read_text()
+    delivery = (REPO_ROOT / ".claude" / "skills" / "orchestrate" / "reference" / "delivery.md").read_text()
+    assert "--design" in delivery and "session-tokens.py" in delivery

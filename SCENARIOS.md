@@ -6,6 +6,8 @@ This is a **manual regression checklist**, not an automated test suite. Its job 
 
 ## How to use this file
 
+The scenarios below are free-text requests. Card work runs differently: `/orchestrate <card-id>` alone is the standard way to run a card — the session protocol, the metrics' design and the hand-off come from the template. Add text after the card ID only for an experiment (`design: <name>`, recorded in the metrics instead of the template's design) or an instruction that applies to that card alone; an addition you'd repeat on every card belongs in the template instead.
+
 Whenever you change any file under `.claude/agents/` or `.claude/skills/orchestrate/`, start a fresh Claude Code session and ask `/orchestrate` to **dry-run** the scenarios below — reason through which agent(s) it would invoke and in what order, without actually executing the work — and confirm each one still matches its expected path. Something like:
 
 ```

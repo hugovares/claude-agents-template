@@ -7,10 +7,12 @@ different designs can be compared. The `date` column keeps the heading's
 time as written: `YYYY-MM-DD HH:MM -03:00` (local time with UTC offset), or
 `YYYY-MM-DD HH:MM` in older entries. Values are printed as written: `human:`
 and `?` (not measured yet) stay literal; an entry without the block, or
-without a field, gets empty cells. Token values in `agents` and
-`session_total` are kept whole, in either format: the current
-`tokens=<total> (in=<n> cc=<n> cr=<n> out=<n>) duration=...` printed by
-session-tokens.py, or the older `tokens=<n>|? duration=...`. No validation, with one warning on stderr:
+without a field, gets empty cells. Values in `agents` and `session_total` are
+kept whole, in any of the formats session-tokens.py has printed: the current
+`agents` line `model=<model> tokens=<total> (in=<n> cc=<n> cr=<n> out=<n>) duration=...`,
+the same without `model=`, or the older `tokens=<n>|? duration=...`; a log
+may mix them. `design` is kept as written, e.g. `orchestration-skill-v2 (session: <model>)`.
+No validation, with one warning on stderr:
 an entry with `outcome: done` but no `acceptance` (empty or `?`) means no
 product-qa-reviewer verdict was recorded, so it should be `done-unreviewed`.
 The output itself is unchanged.

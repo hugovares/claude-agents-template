@@ -22,10 +22,18 @@ The session's own line counts only its transcript; `session_total` is the sessio
 subagent. The transcript is written asynchronously: calls made after this script runs (e.g.
 writing the log entry itself) are not counted.
 
-Usage: session-tokens.py [--session ID | --transcript PATH] [--log]
+Models come from the same `assistant` lines: `message.model` (observed in real transcripts).
+`<synthetic>` (messages Claude Code writes itself, no API call) is skipped; several models
+(a /model switch, or runs of one agent type on different models) are joined with `+` in
+order of first appearance; none found → `?`. The `design` line names the setup under test:
+DESIGN below is the single place the current design's identifier is defined, and `--design`
+overrides it for an experiment. The session's model is the main transcript's only.
+
+Usage: session-tokens.py [--session ID | --transcript PATH] [--log] [--design NAME]
   --session ID       session id (default: $CLAUDE_CODE_SESSION_ID, set inside Claude Code)
   --transcript PATH  the session's .jsonl, instead of looking it up by id
-  --log              print SESSION_LOG.md Metrics lines instead of a table
+  --log              print SESSION_LOG.md Metrics lines (design, agents, session_total)
+  --design NAME      design identifier for the `design` line (default: DESIGN)
 Exit code: 0, or 1 when the session transcript can't be found (nothing is estimated).
 """
 from __future__ import annotations
@@ -37,14 +45,18 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
+DESIGN = "orchestration-skill-v2"  # the current design under test; change it only here
+
 PARTS = (("in", "input_tokens"), ("cc", "cache_creation_input_tokens"),
          ("cr", "cache_read_input_tokens"), ("out", "output_tokens"))
+SYNTHETIC_MODEL = "<synthetic>"
 
 
 @dataclass
 class Usage:
     calls: int = 0
     parts: dict[str, int] = field(default_factory=lambda: {short: 0 for short, _ in PARTS})
+    models: list[str] = field(default_factory=list)  # distinct, in order of first appearance
 
     @property
     def total(self) -> int:
@@ -54,6 +66,10 @@ class Usage:
         self.calls += other.calls
         for short in self.parts:
             self.parts[short] += other.parts[short]
+        self.models += [m for m in other.models if m not in self.models]
+
+    def model_value(self) -> str:
+        return "+".join(self.models) or "?"
 
     def log_value(self) -> str:
         p = self.parts
@@ -68,9 +84,10 @@ class Transcript:
 
 
 def read_usage(path: Path) -> Usage:
-    """Sum of usage over the distinct API calls (message.id) of one transcript."""
+    """Sum of usage over the distinct API calls (message.id) of one transcript, and its models."""
     seen: dict[str, dict] = {}
     anonymous: list[dict] = []
+    models: list[str] = []
     with path.open(encoding="utf-8") as handle:
         for line in handle:
             try:
@@ -80,6 +97,9 @@ def read_usage(path: Path) -> Usage:
             message = entry.get("message") if isinstance(entry, dict) else None
             if entry.get("type") != "assistant" or not isinstance(message, dict):
                 continue
+            model = message.get("model")
+            if isinstance(model, str) and model and model != SYNTHETIC_MODEL and model not in models:
+                models.append(model)
             usage = message.get("usage")
             if not isinstance(usage, dict):
                 continue
@@ -88,7 +108,7 @@ def read_usage(path: Path) -> Usage:
                 seen[key] = usage
             else:
                 anonymous.append(usage)
-    result = Usage()
+    result = Usage(models=models)
     for usage in [*seen.values(), *anonymous]:
         result.calls += 1
         for short, name in PARTS:
@@ -140,14 +160,19 @@ def table(items: list[Transcript], total: Usage) -> str:
     return "\n".join([line(header), line(["-" * w for w in widths]), *map(line, rows)]) + "\n"
 
 
-def log_lines(items: list[Transcript], total: Usage) -> str:
-    """Metrics lines; one `agents` line per agent type (its runs summed). Append duration=."""
+def log_lines(items: list[Transcript], total: Usage, design: str = DESIGN) -> str:
+    """Metrics lines: design (with the session's own model), one `agents` line per agent type
+    (its runs summed, with their models), session_total. Append duration= to the last two."""
     by_type: dict[str, Usage] = {}
     for item in items[1:]:
         by_type.setdefault(item.label, Usage()).add(item.usage)
-    lines = ["  - agents:"] + [f"    - {name}: {usage.log_value()}" for name, usage in by_type.items()]
-    if not by_type:
-        lines = ["  - agents: none"]
+    lines = [f"  - design: {design} (session: {items[0].usage.model_value()})"]
+    if by_type:
+        lines.append("  - agents:")
+        lines += [f"    - {name}: model={usage.model_value()} {usage.log_value()}"
+                  for name, usage in by_type.items()]
+    else:
+        lines.append("  - agents: none")
     lines.append(f"  - session_total: {total.log_value()}")
     return "\n".join(lines) + "\n"
 
@@ -158,7 +183,10 @@ def main(argv: list[str] | None = None) -> int:
     source.add_argument("--session", help="session id (default: $CLAUDE_CODE_SESSION_ID)")
     source.add_argument("--transcript", type=Path, help="path to the session's .jsonl transcript")
     parser.add_argument("--log", action="store_true", help="print SESSION_LOG.md Metrics lines")
+    parser.add_argument("--design", default=DESIGN, help=f"design identifier (default: {DESIGN})")
     args = parser.parse_args(argv)
+    if not args.design.strip():
+        parser.error("--design must not be empty")
 
     if args.transcript:
         session_file = args.transcript
@@ -181,7 +209,7 @@ def main(argv: list[str] | None = None) -> int:
     total = Usage()
     for item in items:
         total.add(item.usage)
-    sys.stdout.write(log_lines(items, total) if args.log else table(items, total))
+    sys.stdout.write(log_lines(items, total, args.design.strip()) if args.log else table(items, total))
     return 0
 
 

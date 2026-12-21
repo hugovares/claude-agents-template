@@ -171,11 +171,43 @@ def test_tokens_with_parts_and_old_format_are_both_kept_whole(metrics):
     assert old["agents"] == "backend-architect tokens=48210 duration=6m12s"
 
 
-def test_template_example_parses_with_token_parts(metrics):
+def template_example() -> str:
     text = TEMPLATE.read_text()
-    example = text[text.index("```markdown") + len("```markdown"):text.index("```", text.index("```markdown") + 3)]
-    row = metrics.rows(example)[0]
+    return text[text.index("```markdown") + len("```markdown"):text.index("```", text.index("```markdown") + 3)]
+
+
+def test_template_example_parses_with_token_parts(metrics):
+    row = metrics.rows(template_example())[0]
     assert row["session_total"].startswith("tokens=9871204 (in=388 cc=412907 cr=9381655 out=76254)")
+
+
+MODEL_LOG = """## 2026-12-22 10:00 -03:00 — CAT-003
+- Metrics:
+  - card: CAT-003
+  - design: orchestration-skill-v2 (session: claude-sonnet-5+claude-sonnet-5-5)
+  - agents:
+    - backend-architect: model=claude-sonnet-5-5+claude-haiku-5-5 tokens=13204 (in=4 cc=5100 cr=7000 out=1100) duration=6m12s
+    - product-qa-reviewer: model=? tokens=? duration=?
+  - session_total: tokens=19474 (in=14 cc=9300 cr=8500 out=1660) duration=31m40s
+"""
+
+
+def test_agents_with_model_and_the_current_format_mix_in_one_log(metrics):
+    new, *older = metrics.rows(MODEL_LOG + TOKENS_LOG)
+    assert new["design"] == "orchestration-skill-v2 (session: claude-sonnet-5+claude-sonnet-5-5)"
+    assert new["agents"] == (
+        "backend-architect model=claude-sonnet-5-5+claude-haiku-5-5 tokens=13204 (in=4 cc=5100 cr=7000 out=1100) "
+        "duration=6m12s; product-qa-reviewer model=? tokens=? duration=?")
+    assert new["session_total"] == "tokens=19474 (in=14 cc=9300 cr=8500 out=1660) duration=31m40s"
+    assert [r["agents"].split(";")[0] for r in older] == [
+        "backend-architect tokens=1284310 (in=96 cc=88412 cr=1179544 out=16258) duration=6m12s",
+        "backend-architect tokens=48210 duration=6m12s"]
+
+
+def test_template_example_agents_carry_their_model(metrics):
+    row = metrics.rows(template_example())[0]
+    assert row["design"].startswith("orchestration-skill-v2 (session: ")
+    assert all(agent.split(" ")[1].startswith("model=") for agent in row["agents"].split("; "))
 
 
 PENDING_LOG = """## 2026-12-21 13:00 -03:00 — INFRA-003
@@ -193,6 +225,30 @@ def test_pending_platform_proof_is_kept_and_does_not_warn(metrics, tmp_path):
     result = cli(log, "--csv")
     assert result.returncode == 0
     assert result.stderr == ""
+
+
+HUMAN_FIELDS_LOG = """## 2026-12-21 13:00 -03:00 — INFRA-003
+- Done: secret scanning workflow
+- Human proof: AC-2 — GitHub Actions on throwaway branch proof/INFRA-003 — job failed naming the planted secret
+- Human decision: accepted scanning only new commits — full history scan takes 40 min
+- Metrics:
+  - card: INFRA-003
+  - outcome: pending-platform-proof
+  - acceptance: 3/4
+"""
+
+
+def test_human_proof_and_decision_fields_leave_the_metrics_intact(metrics):
+    row = metrics.rows(HUMAN_FIELDS_LOG)[0]
+    assert (row["card"], row["outcome"], row["acceptance"]) == ("INFRA-003", "pending-platform-proof", "3/4")
+
+
+def test_template_documents_human_proof_and_decision(metrics):
+    text = TEMPLATE.read_text()
+    assert "- Human proof: " in template_example() and "- Human decision: " in template_example()
+    assert "`<criterion> — <where it was proven> — <evidence>`" in text
+    assert "`<what was decided> — <why>`" in text
+    assert metrics.rows(template_example())[0]["card"] == "CAT-002"
 
 
 def test_template_documents_pending_platform_proof():

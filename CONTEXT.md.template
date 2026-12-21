@@ -33,6 +33,14 @@ src/
 - **Run Tests:** `npm run test`
 - **Run Linter:** `npm run lint`
 
+### Required local tools
+> Checked at the start of every `/orchestrate` session (`.claude/skills/orchestrate/reference/session-protocol.md` §Start). A missing tool stops the session with a question to the human; the agents never install anything. One row per tool; the check command must exit 0 when the tool is usable.
+
+| Tool | Check command |
+| --- | --- |
+| [E.g.: Node.js 20+] | [E.g.: `node --version`] |
+| [E.g.: Terraform] | [E.g.: `terraform version`] |
+
 ## 6. Quality Gates
 > Filled in automatically by `devops-secops-engineer` (CI/CD) and the `/orchestrate` session (branch strategy) the first time each becomes relevant — asked once and never again. This template does not create a CI/CD pipeline — it assumes one already exists (or should exist) outside of here.
 - **Where this project's real CI/CD pipeline lives:** [Not recorded yet — E.g.: GitHub Actions in `.github/workflows/ci.yml`, Jenkins, or "doesn't exist yet, it's a known gap"]

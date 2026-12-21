@@ -14,11 +14,12 @@ date '+%Y-%m-%d %H:%M %z' | sed -E 's/([0-9]{2})$/:\1/'   # → 2026-12-21 14:05
 ## Start
 1. Record the start time (above) for `session_total`.
 2. Read the last entry of `SESSION_LOG.md` (missing → first session: create it from `SESSION_LOG.md.template`).
-3. Run `scripts/lint-cards.py`, `scripts/cards-status.py`, and the project's test suite (command in `CONTEXT.md`).
-4. If the linter or the tests fail, fixing that is the session's first job, before any card: linter errors go back to the card's human author (cards are their input contract, don't rewrite them), failing tests to the owning specialist.
+3. Check the local tools: run each check command in `CONTEXT.md` §5 "Required local tools" (a `CONTEXT.md` without that table: only the card's tools), and `command -v <tool>` for each command-line tool the card names that the table doesn't list. If any is missing or its check exits non-zero, ask the human — which tool, the command and its output — and wait (counts toward `human_interventions`). Never install, upgrade, or substitute a tool yourself, and never ask a specialist to.
+4. Run `scripts/lint-cards.py`, `scripts/cards-status.py`, and the project's test suite (command in `CONTEXT.md`).
+5. If the linter or the tests fail, fixing that is the session's first job, before any card: linter errors go back to the card's human author (cards are their input contract, don't rewrite them), failing tests to the owning specialist.
 
 ## End
 1. Update `status:` in the frontmatter of every card touched — `in_progress`, not `done`, while any criterion is `PENDING-PLATFORM` (`delivery.md` §Platform proof).
 2. Append an entry to `SESSION_LOG.md` in the format of its header. The heading uses the end time from `date`: `## YYYY-MM-DD HH:MM -03:00 — <card id or topic>` (your offset).
-3. Run `python3 scripts/session-tokens.py --log` and end the entry with the `Metrics:` block filled per `delivery.md` §Metrics: the script's `agents` and `session_total` lines as printed, plus `duration=` (`session_total`: end time minus start time).
+3. Run `python3 scripts/session-tokens.py --log` (plus `--design <name>` only when the human's prompt set one) and end the entry with the `Metrics:` block filled per `delivery.md` §Metrics: the script's `design`, `agents` and `session_total` lines as printed, plus `duration=` (`session_total`: end time minus start time).
 4. On `agent/*` with work uncommitted, make the `wip` checkpoint (`delivery.md` §Checkpoints) so it holds the status changes and the entry too.

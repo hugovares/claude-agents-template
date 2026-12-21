@@ -16,25 +16,45 @@ Entry format — the heading time is local, with its UTC offset, taken from
 - Blocked: ... (reason)
 - Next: ...
 - Learnings: agent or template failures observed in this session
+- Human proof: AC-3 — GitHub Actions run on throwaway branch proof/CAT-002 — secret-scan job failed naming the planted secret (run URL)
+- Human decision: accepted the 2s p95 on the listing for now — catalog under 500 items; revisit in CAT-009
 - Metrics:
   - card: CAT-002
-  - design: orchestration-skill (session: claude-sonnet-5-5)
+  - design: orchestration-skill-v2 (session: claude-sonnet-5-5)
   - outcome: done
   - acceptance: 3/4
   - qa_rejections: 1
   - human_interventions: 2
   - post_delivery_fixes: human:
   - agents:
-    - backend-architect: tokens=1284310 (in=96 cc=88412 cr=1179544 out=16258) duration=6m12s
-    - product-qa-reviewer: tokens=402715 (in=41 cc=51230 cr=344876 out=6568) duration=3m05s
+    - backend-architect: model=claude-sonnet-5-5 tokens=1284310 (in=96 cc=88412 cr=1179544 out=16258) duration=6m12s
+    - product-qa-reviewer: model=claude-sonnet-5-5 tokens=402715 (in=41 cc=51230 cr=344876 out=6568) duration=3m05s
   - session_total: tokens=9871204 (in=388 cc=412907 cr=9381655 out=76254) duration=31m40s
 ```
 
+Optional fields, so a reviewer who only reads the repository sees what was
+proven or decided off this machine — one line per item, before `Metrics:`:
+- `Human proof:` `<criterion> — <where it was proven> — <evidence>` (a run
+  URL, a screenshot path, the observed output). Required in substance for a
+  `PENDING-PLATFORM` criterion: the session writes `Human proof: <criterion> —
+  human:` per pending criterion, and the human replaces `human:` after running
+  the proof steps, before setting the card `done`.
+- `Human decision:` `<what was decided> — <why>`, written by the human for a
+  call they made (a gate answer, an accepted risk, a scope cut, accepting a
+  platform proof).
+These two fields and the `human:` values below are the only parts of a past
+entry anyone edits later, and only the human does.
+
 Metrics — same fields in every entry, so runs of the same card compare
 (`scripts/session-metrics.py` prints them as a table, `--csv` as CSV):
-- `card`: card ID or `none`. `design`: the setup under test; for the
-  `/orchestrate` skill, `orchestration-skill (session: <model>)` with the
-  model the session ran on.
+- `card`: card ID or `none`. `design`: the setup under test, then the model
+  the main session ran on — `<design> (session: <model>)`, printed by
+  `session-tokens.py --log`. The current design's identifier is defined once,
+  `DESIGN` in `scripts/session-tokens.py` (the example above shows its value
+  today); an experiment names its own in the prompt and the session passes
+  `--design <name>`. The model is `message.model` from the transcript:
+  `<synthetic>` skipped, several joined with `+` in order of first use
+  (a `/model` switch), `?` when none is found.
   `outcome`: `done` | `done-unreviewed` | `pending-platform-proof` |
   `in_progress` | `blocked` — `done` only when every task card got a
   `product-qa-reviewer` PASS; delivered without that review is
@@ -48,7 +68,9 @@ Metrics — same fields in every entry, so runs of the same card compare
   gates included), `post_delivery_fixes` (fixes the human asked for after
   delivery; may be filled in later): counts.
 - `agents`: one line per specialist type used (its runs summed), with its
-  tokens and the duration its Agent tool result reported. Orchestration runs
+  `model=` (from its transcripts, same rules as the session's model), its
+  tokens and the duration its Agent tool result reported. Entries before
+  `model=` existed are kept as written. Orchestration runs
   in the main session, so it has no line here. `session_total`: the whole
   session — the main session plus every subagent; duration from `date` at
   start and end.
@@ -69,7 +91,10 @@ Metrics — same fields in every entry, so runs of the same card compare
   Entries before this format (`tokens=<n>` alone, or `tokens=?`) are kept as
   written; don't compare them with the new totals.
 - Older entries with `design: orchestrator-subagent` come from the previous
-  design, where orchestration was a subagent with its own `agents` line.
+  design, where orchestration was a subagent with its own `agents` line;
+  `design: orchestration-skill` entries come from the skill before
+  `orchestration-skill-v2` (model named from the system prompt, not read
+  from the transcript; no `model=` on `agents` lines).
 - Never estimate a number. A whole field you can't measure is `human:`; a
   value inside `agents` or `session_total` you can't measure (e.g. the
   script found no transcript) is `?`. The human fills both in later.

@@ -162,7 +162,7 @@ Branch strategy is a standing decision, not a per-request one: the first time an
 
 ### Model per agent (cost vs. quality)
 
-All agents run on the Sonnet tier except `solutions-architect`, which runs on Opus. The reasoning: `solutions-architect` makes the highest-stakes calls in the suite (a missed architectural risk can slip through silently, since it only escalates to you when *it* judges the impact significant) and is invoked far less often than the tactical agents — so the extra cost applies to a small slice of total usage. Orchestration has no `model:` of its own: `/orchestrate` runs on whatever model your session uses, and the session log records it (`design: orchestration-skill (session: <model>)`) so runs stay comparable. It runs on every request, so Sonnet is the sensible session default for it.
+All agents run on the Sonnet tier except `solutions-architect`, which runs on Opus. The reasoning: `solutions-architect` makes the highest-stakes calls in the suite (a missed architectural risk can slip through silently, since it only escalates to you when *it* judges the impact significant) and is invoked far less often than the tactical agents — so the extra cost applies to a small slice of total usage. Orchestration has no `model:` of its own: `/orchestrate` runs on whatever model your session uses, and the session log records it (`design: orchestration-skill-v2 (session: <model>)`, plus `model=` on each `agents` line), read from the transcripts by `scripts/session-tokens.py --log`, so runs stay comparable. The design identifier is defined once, `DESIGN` in that script. It runs on every request, so Sonnet is the sensible session default for it.
 
 Onboarding (`CONTEXT.md` drafting) and diagrams are mechanical, so they live in `codebase-cartographer` on Haiku instead of paying Opus rates — a subagent has one `model:` per file, so splitting by stakes was the only way. The same logic splits security: application/architecture-level to `solutions-architect`, dependency/infra to `devops-secops-engineer`.
 
@@ -300,7 +300,13 @@ Either way, the last step is always the same: **fill in `CONTEXT.md`** with the 
    ```
    /orchestrate CAT-002
    ```
-   The skill starts with the session protocol (`.claude/skills/orchestrate/reference/session-protocol.md`): last `SESSION_LOG.md` entry, linter, `scripts/cards-status.py`, tests — a red linter or suite gets fixed first. A card with open questions stops with the list; a missing card stops too. Each card that passes ends in a checkpoint like `feat(CAT-002): render category listing`.
+   That line alone is the standard way to run a card: everything the run needs — the session protocol, the design recorded in the metrics, the hand-off, the language of the replies — comes from the template, not the prompt. Add text after the card ID only for what belongs to this one run:
+   - **An experiment** — e.g. `/orchestrate CAT-002 design: skill-v2-no-readiness` records that design instead of the template's in the metrics, so the runs compare.
+   - **An instruction for this card only** — e.g. `/orchestrate CAT-002 the staging API is down today; stub it`.
+
+   If you find yourself typing the same addition on every card, it belongs in the template (`CONTEXT.md`, the skill, or the card contract) instead: repeated instructions are friction and noise in the metrics.
+
+   The skill starts with the session protocol (`.claude/skills/orchestrate/reference/session-protocol.md`): last `SESSION_LOG.md` entry, the local tools listed in `CONTEXT.md` §5 and named by the card (a missing one stops with a question; nothing is installed), linter, `scripts/cards-status.py`, tests — a red linter or suite gets fixed first. A card with open questions stops with the list; a missing card stops too. Each card that passes ends in a checkpoint like `feat(CAT-002): render category listing`.
 4. It ends by the same protocol: card `status:` updated, a `SESSION_LOG.md` entry headed with the local time and offset from `date` (`## 2026-12-21 14:05 -03:00 — CAT-002`) and its `Metrics:` block, then a `wip(...)` checkpoint holding both if work is unfinished. Then review `git log`, push, and open the PR yourself. (If your project runs commitlint, allow the `wip` type: hooks can't be skipped.)
 
 ## 📋 Handling a PRD or a Large/Ambiguous Request
