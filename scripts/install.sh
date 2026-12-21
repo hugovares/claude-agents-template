@@ -76,8 +76,9 @@ mkdir -p "$TARGET_DIR/scripts"
 cp "$SCRIPT_DIR/scripts/lint-cards.py" "$TARGET_DIR/scripts/lint-cards.py"
 cp "$SCRIPT_DIR/scripts/cardlib.py" "$TARGET_DIR/scripts/cardlib.py"
 cp "$SCRIPT_DIR/scripts/cards-status.py" "$TARGET_DIR/scripts/cards-status.py"
-chmod +x "$TARGET_DIR/scripts/lint-cards.py" "$TARGET_DIR/scripts/cards-status.py"
-echo "  - copied scripts/lint-cards.py, scripts/cards-status.py and scripts/cardlib.py (always overwritten — template-owned)"
+cp "$SCRIPT_DIR/scripts/session-metrics.py" "$TARGET_DIR/scripts/session-metrics.py"
+chmod +x "$TARGET_DIR/scripts/lint-cards.py" "$TARGET_DIR/scripts/cards-status.py" "$TARGET_DIR/scripts/session-metrics.py"
+echo "  - copied scripts/lint-cards.py, scripts/cards-status.py, scripts/session-metrics.py and scripts/cardlib.py (always overwritten — template-owned)"
 
 if [ -f "$TARGET_DIR/requirements-dev.txt" ] && cmp -s "$SCRIPT_DIR/requirements-dev.txt" "$TARGET_DIR/requirements-dev.txt"; then
   :  # identical to the template's (e.g. created by an earlier run): nothing to say
@@ -108,6 +109,13 @@ else
   mkdir "$TARGET_DIR/cards"
   touch "$TARGET_DIR/cards/.gitkeep"
   echo "  - created empty cards/ (with .gitkeep) — one story card per file, see docs/story-card-contract.md"
+fi
+
+if [ -f "$TARGET_DIR/SESSION_LOG.md.template" ]; then
+  echo "  - SESSION_LOG.md.template already exists in $TARGET_DIR, leaving it untouched"
+else
+  cp "$SCRIPT_DIR/SESSION_LOG.md.template" "$TARGET_DIR/SESSION_LOG.md.template"
+  echo "  - copied SESSION_LOG.md.template (entry and Metrics format, see CLAUDE.md §10)"
 fi
 
 if [ -f "$TARGET_DIR/SESSION_LOG.md" ]; then

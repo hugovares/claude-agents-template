@@ -1,4 +1,5 @@
 import subprocess
+import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -43,3 +44,25 @@ def test_existing_gitignore_without_trailing_newline_is_appended_once(tmp_path):
     install(tmp_path)
     install(tmp_path)
     assert (tmp_path / ".gitignore").read_text() == "node_modules/\n.env\n__pycache__/\n"
+
+
+def test_session_metrics_script_is_installed_executable(tmp_path):
+    install(tmp_path)
+    script = tmp_path / "scripts" / "session-metrics.py"
+    assert script.read_text() == (REPO_ROOT / "scripts" / "session-metrics.py").read_text()
+    assert script.stat().st_mode & 0o111
+    log = tmp_path / "SESSION_LOG.md"
+    result = subprocess.run([sys.executable, str(script), str(log), "--csv"], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines()[0].startswith("date,topic,card,")
+
+
+def test_session_log_template_is_copied_once_and_never_overwritten(tmp_path):
+    result = install(tmp_path)
+    template = tmp_path / "SESSION_LOG.md.template"
+    assert template.read_text() == (REPO_ROOT / "SESSION_LOG.md.template").read_text()
+    assert "copied SESSION_LOG.md.template" in result.stdout
+    template.write_text("project-owned\n")
+    result = install(tmp_path)
+    assert template.read_text() == "project-owned\n"
+    assert "SESSION_LOG.md.template already exists" in result.stdout

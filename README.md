@@ -218,11 +218,12 @@ claude-agents-template/
 │   ├── check-agent-refs.sh              # Agent/skill names stay in sync across files
 │   ├── lint-cards.py                    # Validates cards against the contract
 │   ├── cards-status.py                  # Card status board
+│   ├── session-metrics.py               # SESSION_LOG.md Metrics as a table or CSV
 │   └── cardlib.py                       # Shared card parsing
 ├── tests/                               # pytest suite for the scripts and git-guard
 ├── CLAUDE.md                            # Global engineering rules and guardrails
 ├── CONTEXT.md.template                  # Per-project context (stack, architecture, scripts)
-├── SESSION_LOG.md.template              # Append-only session log (CLAUDE.md §10)
+├── SESSION_LOG.md.template              # Session log entry and Metrics format (CLAUDE.md §10)
 ├── SCENARIOS.md                         # Manual regression checklist for agent routing
 ├── requirements-dev.txt                 # Card linter and test deps
 └── README.md
@@ -261,7 +262,7 @@ git clone https://github.com/your-org/claude-agents-template.git
 ./claude-agents-template/scripts/install.sh /path/to/my-new-project
 ```
 
-This copies `.claude/` (agents, hooks, skills; `settings.json` is merged, not overwritten), `CLAUDE.md`, the card contract, schema and scripts, and `requirements-dev.txt` (warning only if yours differs); it creates `cards/`, `SESSION_LOG.md` and `CONTEXT.md` only if missing, and adds `__pycache__/` to `.gitignore` once. Re-running it is safe.
+This copies `.claude/` (agents, hooks, skills; `settings.json` is merged, not overwritten), `CLAUDE.md`, the card contract, schema and scripts, and `requirements-dev.txt` (warning only if yours differs); it creates `cards/`, `SESSION_LOG.md`, `SESSION_LOG.md.template` and `CONTEXT.md` only if missing, and adds `__pycache__/` to `.gitignore` once. Re-running it is safe.
 
 Either way, the last step is always the same: **fill in `CONTEXT.md`** with the new project's actual stack, folder layout, and scripts — this is what `orchestrator-architect` reads before planning any work.
 
