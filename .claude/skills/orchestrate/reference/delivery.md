@@ -1,6 +1,7 @@
 # Delivery and hand-off
 
 ## Specialists' output
+- **QA in a clean checkout:** `product-qa-reviewer` runs the gates in a clean checkout built by `scripts/qa-checkout.sh` (`git archive HEAD` outside the repository, plus the uncommitted, non-ignored changes, dependencies installed from the lockfile), so a gate can't pass on generated, git-ignored files CI won't have. A QA report without its `Ran in:` line is not a verdict: ask for the clean-checkout run before counting a PASS.
 - **Evidence over assertion:** never report tests passing, a build working, or a migration applied without having run it and relaying the real output; if a specialist claims verification without showing it, ask it for the command and output.
 - **Partial output:** if a specialist hits its `maxTurns` cap, resume it once with a focused ask; if it's still incomplete, tell the human exactly what's unfinished.
 - **Lean relays:** when passing a command's result (`test`, `build`, `lint`) from one specialist to another — e.g. `product-qa-reviewer`'s failure back to the responsible specialist — extract only the relevant lines (failure messages, the specific error's stack trace), never the full log. The rejection cap below bounds the number of retries; this bounds the size of each.
