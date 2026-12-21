@@ -17,7 +17,7 @@ date '+%Y-%m-%d %H:%M %z' | sed -E 's/([0-9]{2})$/:\1/'   # → 2026-12-21 14:05
 4. If the linter or the tests fail, fixing that is the session's first job, before any card: linter errors go back to the card's human author (cards are their input contract, don't rewrite them), failing tests to the owning specialist.
 
 ## End
-1. Update `status:` in the frontmatter of every card touched.
+1. Update `status:` in the frontmatter of every card touched — `in_progress`, not `done`, while any criterion is `PENDING-PLATFORM` (`delivery.md` §Platform proof).
 2. Append an entry to `SESSION_LOG.md` in the format of its header. The heading uses the end time from `date`: `## YYYY-MM-DD HH:MM -03:00 — <card id or topic>` (your offset).
 3. End the entry with the `Metrics:` block filled per `delivery.md` §Metrics; `session_total` duration = end time minus start time.
 4. On `agent/*` with work uncommitted, make the `wip` checkpoint (`delivery.md` §Checkpoints) so it holds the status changes and the entry too.

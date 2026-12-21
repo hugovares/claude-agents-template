@@ -146,6 +146,29 @@ def test_template_documents_done_unreviewed():
     assert "`done-unreviewed`" in TEMPLATE.read_text()
 
 
+PENDING_LOG = """## 2026-12-21 13:00 -03:00 — INFRA-003
+- Metrics:
+  - card: INFRA-003
+  - outcome: pending-platform-proof
+  - acceptance: 3/4
+"""
+
+
+def test_pending_platform_proof_is_kept_and_does_not_warn(metrics, tmp_path):
+    assert metrics.rows(PENDING_LOG)[0]["outcome"] == "pending-platform-proof"
+    log = tmp_path / "SESSION_LOG.md"
+    log.write_text(PENDING_LOG)
+    result = cli(log, "--csv")
+    assert result.returncode == 0
+    assert result.stderr == ""
+
+
+def test_template_documents_pending_platform_proof():
+    text = TEMPLATE.read_text()
+    assert "`pending-platform-proof`" in text
+    assert "`PENDING-PLATFORM`" in text
+
+
 def test_heading_without_date_keeps_text_as_topic(metrics):
     assert metrics.rows("## Free topic\n")[0] == {"date": "", "topic": "Free topic",
                                                      **{f: "" for f in COLUMNS[2:]}}

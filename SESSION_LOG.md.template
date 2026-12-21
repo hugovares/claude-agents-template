@@ -35,14 +35,18 @@ Metrics — same fields in every entry, so runs of the same card compare
 - `card`: card ID or `none`. `design`: the setup under test; for the
   `/orchestrate` skill, `orchestration-skill (session: <model>)` with the
   model the session ran on.
-  `outcome`: `done` | `done-unreviewed` | `in_progress` | `blocked` —
-  `done` only when every task card got a `product-qa-reviewer` PASS;
-  delivered without that review is `done-unreviewed`, never `done`
-  (`session-metrics.py` warns on a `done` with no `acceptance`).
-- `acceptance`: scenarios approved in `product-qa-reviewer`'s first review
-  / total. `qa_rejections`, `human_interventions` (stops or questions to the
-  human, gates included), `post_delivery_fixes` (fixes the human asked for
-  after delivery; may be filled in later): counts.
+  `outcome`: `done` | `done-unreviewed` | `pending-platform-proof` |
+  `in_progress` | `blocked` — `done` only when every task card got a
+  `product-qa-reviewer` PASS; delivered without that review is
+  `done-unreviewed`, never `done` (`session-metrics.py` warns on a `done`
+  with no `acceptance`); a criterion awaiting proof on the real platform
+  (QA verdict `PENDING-PLATFORM`) is `pending-platform-proof`, the card
+  stays `in_progress`, and the human marks it done after the proof.
+- `acceptance`: scenarios approved (PASS) in `product-qa-reviewer`'s first
+  review / total; `PENDING-PLATFORM` scenarios are not approved.
+  `qa_rejections`, `human_interventions` (stops or questions to the human,
+  gates included), `post_delivery_fixes` (fixes the human asked for after
+  delivery; may be filled in later): counts.
 - `agents`: one line per specialist subagent used, with the tokens and
   duration its Agent tool result reported. Orchestration runs in the main
   session, so it has no line here: its cost is `session_total`, the whole

@@ -11,9 +11,15 @@ Pass `product-qa-reviewer`'s findings back to the responsible specialist. After 
 
 ## Checkpoints
 Checkpoints are yours; specialists never commit. Commit only when the current branch matches `agent/*` and the human created it (`CLAUDE.md` §1); on any other branch, commit nothing.
-- **No PASS, no commit.** A task card's checkpoint happens only after `product-qa-reviewer` returns **PASS on that card**, with the suite green → one checkpoint, Conventional Commits citing the story card: `feat(CAT-002): render category listing`. A card that was never reviewed, or whose last verdict isn't PASS, gets no `feat`/`fix` checkpoint.
+- **No PASS, no commit.** A task card's checkpoint happens only after `product-qa-reviewer` returns **PASS on that card**, with the suite green → one checkpoint, Conventional Commits citing the story card: `feat(CAT-002): render category listing`. A card that was never reviewed, or whose last verdict isn't PASS, gets no `feat`/`fix` checkpoint. One exception: a `PENDING-PLATFORM` verdict (no criterion FAIL, every other criterion PASS, some awaiting proof on the real platform) gets its checkpoint too — the human needs the code committed and pushed to run the proof — but the story card stays `in_progress` (see §Platform proof).
 - Session end with uncommitted work → one `wip` checkpoint even with red tests (`wip(CAT-002): pagination half done`), with the `SESSION_LOG.md` entry and the card status changes inside it; that entry states the red state and which cards lack a PASS. A `wip` checkpoint saves state; it never stands in for a reviewed card.
 - Never rewrite a checkpoint: undo with `git reset` to an earlier checkpoint or with a new commit.
+
+## Platform proof
+Some criteria only prove themselves off this machine (a GitHub workflow, a deploy, an external API). `product-qa-reviewer` gives those `PENDING-PLATFORM` with exact proof steps instead of PASS. While any criterion is pending:
+- The story card is **not** `done`: its `status:` stays `in_progress` and the session's `outcome` is `pending-platform-proof`.
+- The hand-off lists the proof steps per pending criterion, verbatim from QA. Steps for a criterion that depends on git history (e.g. a secret scanner over past commits) use a throwaway branch that is never merged and is deleted after.
+- The human runs the steps and, once proven, sets the card's `status: done` and the `BACKLOG.md` story `Done` themselves. Don't mark either on their behalf.
 
 ## Durable docs
 If `product-qa-reviewer` flagged `CONTEXT.md` as stale, update it; mark a delivered `BACKLOG.md` story `Done` once approved. Review the whole: confirm the delivery balances engineering quality, data, and product value.
@@ -21,10 +27,10 @@ If `product-qa-reviewer` flagged `CONTEXT.md` as stale, update it; mark a delive
 ## Metrics
 Fill the `SESSION_LOG.md` `Metrics:` block (format in `SESSION_LOG.md.template`) from this run — never an estimate:
 - `design`: `orchestration-skill (session: <model>)`, where `<model>` is the model this session runs on, as your system prompt names it (e.g. `claude-sonnet-5-5`).
-- `outcome`: `done` only when every task card of the story card got a `product-qa-reviewer` PASS. Delivered without that review → `done-unreviewed`, never `done` (and `acceptance` is `?`).
-- `acceptance` from `product-qa-reviewer`'s first per-criterion verdicts; `qa_rejections`; `human_interventions` (every stop or question to the human, gates included).
+- `outcome`: `done` only when every task card of the story card got a `product-qa-reviewer` PASS. Delivered without that review → `done-unreviewed`, never `done` (and `acceptance` is `?`). Any criterion `PENDING-PLATFORM` → `pending-platform-proof` (card stays `in_progress`).
+- `acceptance` from `product-qa-reviewer`'s first per-criterion verdicts — only PASS counts as approved; a `PENDING-PLATFORM` criterion is not approved; `qa_rejections`; `human_interventions` (every stop or question to the human, gates included).
 - `agents`: one line per specialist, with the tokens and duration its Agent tool result reported (`?` if absent). There is no orchestrator line: orchestration runs in this session.
 - `session_total`: the whole session, which is the cost of the orchestration. `duration` = end time minus the start time recorded at session start (both from `date`); `tokens=?` — this session can't see its own token count, the human fills it in.
 
 ## Hand-off
-Run `git diff` (or `git log` of the checkpoints) and summarize. Give the human a copy-pasteable block of what's left to run: add and commit with a drafted Conventional Commits message off `agent/*` (for card work, also suggest `agent/<card-id>` next time, so checkpoints are possible); push, and `gh pr create` with a drafted title/description when relevant.
+Run `git diff` (or `git log` of the checkpoints) and summarize. If any criterion is `PENDING-PLATFORM`, list its proof steps first, and say the card stays `in_progress` until the human proves it and marks it `done`. Give the human a copy-pasteable block of what's left to run: add and commit with a drafted Conventional Commits message off `agent/*` (for card work, also suggest `agent/<card-id>` next time, so checkpoints are possible); push, and `gh pr create` with a drafted title/description when relevant.

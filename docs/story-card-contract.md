@@ -115,8 +115,15 @@ A card that fails validation never reaches an implementation agent.
 ```
 todo ──(linter passes, no open questions, deps done)──► in_progress
 in_progress ──(acceptance tests green, gates green, QA pass)──► done
+in_progress ──(QA PENDING-PLATFORM: human runs the proof steps, then sets done)──► done
 any ──(2 QA rejections or external blocker)──► blocked  (human decides)
 ```
+
+A criterion that only proves itself on the real platform (a CI workflow, a deploy, an
+external API) gets the QA verdict `PENDING-PLATFORM` with exact proof steps for the human,
+not PASS. Until every such criterion is proven, the card stays `in_progress`; the human
+sets `done` after the proof. Proofs that depend on git history run on a throwaway branch
+that is never merged.
 
 ## 9. Definition of Done (applies to every card)
 
