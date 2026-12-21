@@ -94,6 +94,35 @@ echo "  - copied scripts/session-tokens.py (measured token usage of a session an
 echo "  - copied scripts/qa-checkout.sh (clean checkout outside the repo for product-qa-reviewer's gates; always overwritten — template-owned)"
 echo "  - copied scripts/lint-cards.py, scripts/cards-status.py, scripts/session-metrics.py and scripts/cardlib.py (always overwritten — template-owned)"
 
+mkdir -p "$TARGET_DIR/scripts/git-hooks"
+cp "$SCRIPT_DIR/scripts/git-hooks/pre-push" "$TARGET_DIR/scripts/git-hooks/pre-push"
+chmod +x "$TARGET_DIR/scripts/git-hooks/pre-push"
+echo "  - copied scripts/git-hooks/pre-push (git pre-push hook: no push to main, gitleaks on the commits sent; always overwritten — template-owned)"
+
+# The git pre-push hook goes into the clone's own hooks directory. A project hook is never
+# overwritten; an earlier copy of this one (it carries PRE_PUSH_MARKER) is updated.
+PRE_PUSH_MARKER="# claude-agents-template pre-push hook"
+if [ "$(git -C "$TARGET_DIR" rev-parse --show-toplevel 2>/dev/null)" != "$(cd "$TARGET_DIR" && pwd -P)" ]; then
+  echo "  - WARNING: $TARGET_DIR is not the root of a git repository: git pre-push hook not installed." >&2
+  echo "    After 'git init', re-run this script (or copy scripts/git-hooks/pre-push to .git/hooks/pre-push)." >&2
+elif hooks_path="$(git -C "$TARGET_DIR" config --get core.hooksPath)"; then
+  echo "  - WARNING: core.hooksPath is set to '$hooks_path', so git never runs .git/hooks: pre-push hook not installed." >&2
+  echo "    Call scripts/git-hooks/pre-push from your own pre-push hook in '$hooks_path' (it reads the same stdin and arguments)." >&2
+else
+  hooks_dir="$(cd "$TARGET_DIR" && cd "$(git rev-parse --git-common-dir)" && pwd)/hooks"
+  pre_push="$hooks_dir/pre-push"
+  if [ -e "$pre_push" ] && ! grep -qF "$PRE_PUSH_MARKER" "$pre_push"; then
+    echo "  - WARNING: $pre_push already exists and is not this template's: left untouched, template pre-push hook NOT installed." >&2
+    echo "    Call scripts/git-hooks/pre-push from it (same stdin and arguments) to get the main-branch and gitleaks checks." >&2
+  else
+    [ -e "$pre_push" ] && action="updated" || action="installed"
+    mkdir -p "$hooks_dir"
+    cp "$SCRIPT_DIR/scripts/git-hooks/pre-push" "$pre_push"
+    chmod +x "$pre_push"
+    echo "  - $action git pre-push hook in .git/hooks/pre-push: refuses pushes to main and runs gitleaks on the commits sent (needs gitleaks installed)"
+  fi
+fi
+
 if [ -f "$TARGET_DIR/requirements-dev.txt" ] && cmp -s "$SCRIPT_DIR/requirements-dev.txt" "$TARGET_DIR/requirements-dev.txt"; then
   :  # identical to the template's (e.g. created by an earlier run): nothing to say
 elif [ -f "$TARGET_DIR/requirements-dev.txt" ]; then

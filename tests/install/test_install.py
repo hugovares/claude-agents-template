@@ -205,3 +205,86 @@ def test_reinstall_removes_the_old_gh_pr_create_deny_and_adds_ready(tmp_path):
     assert "Bash(gh pr create *)" not in deny
     assert deny.count("Bash(gh pr merge *)") == 1
     assert deny.count("Bash(gh pr ready *)") == 1
+
+
+# ---------- git pre-push hook ----------
+
+PRE_PUSH = REPO_ROOT / "scripts" / "git-hooks" / "pre-push"
+
+
+def git_repo(path: Path) -> Path:
+    subprocess.run(["git", "init", "-q", "-b", "main", str(path)], check=True)
+    return path
+
+
+def test_install_into_a_git_repo_installs_the_pre_push_hook(tmp_path):
+    repo = git_repo(tmp_path / "p")
+    result = install(repo)
+    hook = repo / ".git" / "hooks" / "pre-push"
+    assert hook.read_text() == PRE_PUSH.read_text()
+    assert hook.stat().st_mode & 0o111
+    assert (repo / "scripts" / "git-hooks" / "pre-push").read_text() == PRE_PUSH.read_text()
+    assert "installed git pre-push hook" in result.stdout
+
+
+def test_reinstall_updates_an_earlier_copy_of_the_template_hook(tmp_path):
+    repo = git_repo(tmp_path / "p")
+    hook = repo / ".git" / "hooks" / "pre-push"
+    hook.write_text("#!/usr/bin/env bash\n# claude-agents-template pre-push hook (old)\nexit 0\n")
+    result = install(repo)
+    assert hook.read_text() == PRE_PUSH.read_text()
+    assert "updated git pre-push hook" in result.stdout
+
+
+def test_existing_project_pre_push_hook_is_never_overwritten(tmp_path):
+    repo = git_repo(tmp_path / "p")
+    hook = repo / ".git" / "hooks" / "pre-push"
+    own = "#!/bin/sh\n./run-my-checks.sh\n"
+    hook.write_text(own)
+    for _ in range(2):
+        result = install(repo)
+        assert hook.read_text() == own
+        assert "already exists and is not this template's" in result.stderr
+        assert "NOT installed" in result.stderr
+
+
+def test_core_hooks_path_skips_the_hook_with_a_warning(tmp_path):
+    repo = git_repo(tmp_path / "p")
+    subprocess.run(["git", "-C", str(repo), "config", "core.hooksPath", ".husky"], check=True)
+    result = install(repo)
+    assert not (repo / ".git" / "hooks" / "pre-push").exists()
+    assert not (repo / ".husky" / "pre-push").exists()
+    assert "core.hooksPath is set to '.husky'" in result.stderr
+
+
+def test_target_that_is_not_a_git_repo_gets_a_warning_and_no_hook(tmp_path):
+    result = install(tmp_path)
+    assert "is not the root of a git repository: git pre-push hook not installed" in result.stderr
+    assert not (tmp_path / ".git").exists()
+    assert (tmp_path / "scripts" / "git-hooks" / "pre-push").stat().st_mode & 0o111
+
+
+def test_subdirectory_of_a_repo_is_not_treated_as_the_repo(tmp_path):
+    repo = git_repo(tmp_path / "p")
+    sub = repo / "service"
+    sub.mkdir()
+    result = install(sub)
+    assert not (repo / ".git" / "hooks" / "pre-push").exists()
+    assert "is not the root of a git repository" in result.stderr
+
+
+def test_install_into_a_temp_dir_end_to_end(tmp_path):
+    """Acceptance: pre-push installed, old denies removed, an existing pre-push kept."""
+    fresh = git_repo(tmp_path / "fresh")
+    (fresh / ".claude").mkdir()
+    (fresh / ".claude" / "settings.json").write_text(json.dumps(
+        {"permissions": {"deny": ["Bash(git push *)", "Bash(gh pr create *)", "Bash(git merge *)"]}}))
+    install(fresh)
+    assert (fresh / ".git" / "hooks" / "pre-push").read_text() == PRE_PUSH.read_text()
+    deny = deny_list(fresh)
+    assert "Bash(git push *)" not in deny and "Bash(gh pr create *)" not in deny
+    assert "Bash(git merge *)" in deny
+    kept = git_repo(tmp_path / "kept")
+    (kept / ".git" / "hooks" / "pre-push").write_text("#!/bin/sh\nexit 0\n")
+    install(kept)
+    assert (kept / ".git" / "hooks" / "pre-push").read_text() == "#!/bin/sh\nexit 0\n"

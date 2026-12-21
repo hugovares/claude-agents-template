@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# claude-agents-template pre-push hook — installed by scripts/install.sh into .git/hooks/pre-push.
+# A git hook, not a Claude Code hook: it runs for every `git push` from this clone, whoever runs
+# it and however (a script, an alias, another language calling git — forms git-guard.sh can't see).
+#
+# 1. Refuses any push that updates or deletes the default branch: refs/heads/main, plus the
+#    branch the remote's HEAD points to when this clone knows it (refs/remotes/<remote>/HEAD).
+#    Changes reach main through a merged pull request, never a push.
+# 2. Scans the commits about to be sent with gitleaks (`gitleaks git --log-opts=<range>`) and
+#    refuses if it finds a secret, if the scan fails, or if gitleaks isn't installed.
+#    Range per ref: <remote sha>..<local sha> for an existing branch; for a new one,
+#    <local sha> --not --remotes=<remote> (commits that remote doesn't have yet). The range is
+#    checked with `git rev-list` first: gitleaks exits 0 on a range it can't read, scanning
+#    nothing.
+#
+# `git push --no-verify` skips this hook — git-guard.sh blocks that flag for agents; a human
+# can still use it. A project config in .gitleaks.toml at the repository root is honored.
+# Exit 0 lets the push through; anything else stops it. Reads only git's own input on stdin.
+set -uo pipefail
+
+remote="${1:-origin}"
+toplevel="$(git rev-parse --show-toplevel)" || exit 1
+
+protected=("refs/heads/main")
+if default_ref="$(git symbolic-ref -q "refs/remotes/$remote/HEAD")"; then
+  protected+=("refs/heads/${default_ref#"refs/remotes/$remote/"}")
+fi
+
+is_zero() { [[ $1 =~ ^0+$ ]]; }
+refuse() { printf 'pre-push: %s\n' "$@" >&2; failed=1; }
+
+failed=0
+ranges=()
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ -n "${local_ref:-}" ] || continue
+  for ref in "${protected[@]}"; do
+    if [ "$remote_ref" = "$ref" ]; then
+      refuse "refusing to push to ${ref#refs/heads/} (the default branch of '$remote'):" \
+             "changes reach it only through a merged pull request."
+      continue 2
+    fi
+  done
+  is_zero "$local_sha" && continue  # deleting another branch: no commits to scan
+  if is_zero "$remote_sha"; then
+    range="$local_sha --not --remotes=$remote"
+  else
+    range="$remote_sha..$local_sha"
+  fi
+  # shellcheck disable=SC2086  # the range is several git rev-list arguments on purpose
+  if ! git rev-list $range -- >/dev/null 2>&1; then
+    refuse "can't read the commits to send for $remote_ref ($range)." \
+           "Run 'git fetch $remote' and push again; nothing was scanned, so nothing was sent."
+    continue
+  fi
+  # shellcheck disable=SC2086
+  [ "$(git rev-list --count $range --)" = 0 ] || ranges+=("$remote_ref|$range")
+done
+
+if [ "${#ranges[@]}" -gt 0 ]; then
+  if ! command -v gitleaks >/dev/null 2>&1; then
+    refuse "gitleaks is not installed, so the commits can't be checked for secrets: push refused." \
+           "Install it (https://github.com/gitleaks/gitleaks#installing — e.g. 'brew install gitleaks')" \
+           "and push again."
+  else
+    for item in "${ranges[@]}"; do
+      ref="${item%%|*}" range="${item#*|}"
+      gitleaks git --no-banner --redact --exit-code 3 --log-opts="$range" "$toplevel" >&2
+      case $? in
+        0) ;;
+        3) refuse "gitleaks found a secret in the commits for $ref (findings above, redacted)." \
+                  "Remove it from history (the secret is already exposed locally: rotate it) and push again." ;;
+        *) refuse "gitleaks failed while scanning the commits for $ref: push refused (nothing was sent)." ;;
+      esac
+    done
+  fi
+fi
+
+exit "$failed"

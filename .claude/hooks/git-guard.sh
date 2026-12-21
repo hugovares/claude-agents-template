@@ -9,7 +9,8 @@
 #   Anything else is human-only: another branch or remote, main, a refspec with `:` or `+`,
 #   HEAD, any other option (--force, --force-with-lease, --delete, --all, --mirror, --tags,
 #   --no-verify, ...) and any git -c/--config-env (e.g. -c core.hooksPath= would skip
-#   git's pre-push hook).
+#   git's pre-push hook). The git pre-push hook (scripts/git-hooks/pre-push) checks every push
+#   again: none to main, gitleaks over the commits sent.
 # - gh pr create, main session only: a draft (--draft/-d) with --base main (-B main), from the
 #   current agent/* branch. Blocked: no --draft (or --draft=false), another or no base, --web,
 #   --head other than the current branch, -R/--repo/--hostname.
