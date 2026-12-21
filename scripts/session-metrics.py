@@ -3,7 +3,9 @@
 
 Reads the `- Metrics:` block of each entry (format and rules in
 SESSION_LOG.md.template, CLAUDE.md §10) so runs of the same card under
-different designs can be compared. Values are printed as written: `human:`
+different designs can be compared. The `date` column keeps the heading's
+time as written: `YYYY-MM-DD HH:MM -03:00` (local time with UTC offset), or
+`YYYY-MM-DD HH:MM` in older entries. Values are printed as written: `human:`
 and `?` (not measured yet) stay literal; an entry without the block, or
 without a field, gets empty cells. No validation.
 
@@ -25,7 +27,7 @@ FIELDS = ["card", "design", "outcome", "acceptance", "qa_rejections", "human_int
           "post_delivery_fixes", "agents", "session_total"]
 COLUMNS = ["date", "topic", *FIELDS]
 
-HEADING_RE = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2})\s+—\s+(.*)$")
+HEADING_RE = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}(?: [+-]\d{2}:\d{2})?)\s+—\s+(.*)$")
 METRICS_RE = re.compile(r"^-\s+Metrics:\s*$")
 ITEM_RE = re.compile(r"^( +)-\s+([^:]+):\s*(.*)$")
 

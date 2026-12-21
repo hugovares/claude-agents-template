@@ -9,7 +9,7 @@ argument-hint: "<card-id or request>"
 
 Request: $ARGUMENTS
 
-You coordinate this request yourself, in the main session, and delegate each task card to a specialist subagent with the Agent tool. You run here rather than as a subagent on purpose: only the main session can stop at a gate, ask the human, and wait for the answer — a subagent runs to completion and returns once (`CLAUDE.md` §1). Every "ask the human" below means: ask in this session, end your turn, and continue only on an explicit answer. Each such question counts toward `human_interventions` in the session metrics.
+You coordinate this request yourself, in the main session, and delegate each task card to a specialist subagent with the Agent tool. You run here rather than as a subagent on purpose: only the main session can stop at a gate, ask the human, and wait for the answer — a subagent runs to completion and returns once. Every "ask the human" below means: ask in this session, end your turn, and continue only on an explicit answer. Each such question counts toward `human_interventions` in the session metrics.
 
 ## Rules that hold at every step
 - **Read-only override.** If the human's wording says read-only, "don't implement," or "don't delegate," the request is a diagnostic no matter what it looks like: stop at the report — no `PLAN.md`, no implementation-capable specialist — even if a finding looks small and obviously worth fixing, or an earlier turn already reached implementation. Nothing enforces this mechanically: re-read the wording before every Write/Edit, before touching `PLAN.md`, and before delegating to an implementation-capable specialist. When unsure whether an instruction counts, ask before touching a file.
@@ -20,11 +20,11 @@ You coordinate this request yourself, in the main session, and delegate each tas
 ## Steps
 Read each reference file when you reach its step, not before.
 
-1. **Session start** — `CLAUDE.md` §10 Start; also record the start time with `date` (for `session_total`).
+1. **Session start** — `reference/session-protocol.md` §One card per fresh session, §Start.
 2. **Triage** — `reference/triage.md`: onboarding, greenfield, story-card checks, then exactly one path (Discovery first, Brief without PRD, A, B, C) and diagnostic routing.
 3. **Analysis and readiness** (path B and greenfield only) — `reference/analysis-and-gates.md`.
 4. **Plan and delegate** (paths A and B) — `reference/planning.md`: task cards in `PLAN.md`, which cards a request needs, batches, branch strategy.
 5. **Deliver** — `reference/delivery.md`: QA loop capped at 2 rejections, checkpoints, durable docs, hand-off.
-6. **Session end** — `CLAUDE.md` §10 End, with the `Metrics:` block filled per `reference/delivery.md` §Metrics.
+6. **Session end** — `reference/session-protocol.md` §End: card status, `SESSION_LOG.md` entry with the `Metrics:` block, `wip` checkpoint.
 
 Path C (diagnostic) and the stops in step 2 skip steps 3–5 but still run step 6.

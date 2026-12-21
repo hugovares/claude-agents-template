@@ -152,7 +152,7 @@ Everything that leaves your machine or lands on `main` stays **human-only**. Age
 
 **Defense in depth, not a security boundary:** the deny patterns and the hook catch a cooperative agent's mistakes in the common command forms (the hook's header lists what it doesn't recognize, such as scripts, aliases and other languages calling git). They aren't a wall against a determined adversary. The strongest protection against push is the agent having no push credentials.
 
-**Why `deny` instead of `ask`:** an earlier `ask` design (approve in chat, then a sub-agent executes) failed in real use: a sub-agent runs to completion and can't wait for your reply, so only a mechanical `deny` guarantees consent (`CLAUDE.md` §1). The tradeoff: push, checkout, switch, merge, rebase and `gh` PR/release commands — and every commit outside `agent/*` — are yours to run.
+**Why `deny` instead of `ask`:** an earlier `ask` design (approve in chat, then a sub-agent executes) failed in real use: a sub-agent runs to completion and can't wait for your reply — even when you mention it by name mid-session, it's still a sub-agent invocation, not a main session that can pause — so only a mechanical `deny` guarantees consent, however the agent was invoked. (This rationale used to live in `CLAUDE.md` §1; the rule itself still does.) The tradeoff: push, checkout, switch, merge, rebase and `gh` PR/release commands — and every commit outside `agent/*` — are yours to run.
 
 ### Branching, pull requests, and merge conflicts
 
@@ -287,16 +287,15 @@ Either way, the last step is always the same: **fill in `CONTEXT.md`** with the 
 
 1. Write a card in `cards/<ID>-<slug>.md` following `docs/story-card-contract.md`.
 2. Lint it: `python3 scripts/lint-cards.py cards/` — fix every error before asking for it.
-3. Start the session by the protocol (`CLAUDE.md` §10): last `SESSION_LOG.md` entry, linter, `scripts/cards-status.py`, tests. A red linter or suite gets fixed first.
-4. Create the branch yourself and ask for one card at a time:
+3. Create the branch yourself, open a **fresh** Claude Code session, and run one card per session (context inherited from earlier work skews both cost and decisions):
    ```bash
    git switch -c agent/CAT-002
    ```
    ```
    /orchestrate CAT-002
    ```
-   A card with open questions stops with the list; a missing card stops too. Each card that passes ends in a checkpoint like `feat(CAT-002): render category listing`.
-5. End by the protocol: card `status:` updated, a `SESSION_LOG.md` entry, then a `wip(...)` checkpoint holding both if work is unfinished. Then review `git log`, push, and open the PR yourself. (If your project runs commitlint, allow the `wip` type: hooks can't be skipped.)
+   The skill starts with the session protocol (`.claude/skills/orchestrate/reference/session-protocol.md`): last `SESSION_LOG.md` entry, linter, `scripts/cards-status.py`, tests — a red linter or suite gets fixed first. A card with open questions stops with the list; a missing card stops too. Each card that passes ends in a checkpoint like `feat(CAT-002): render category listing`.
+4. It ends by the same protocol: card `status:` updated, a `SESSION_LOG.md` entry headed with the local time and offset from `date` (`## 2026-12-21 14:05 -03:00 — CAT-002`) and its `Metrics:` block, then a `wip(...)` checkpoint holding both if work is unfinished. Then review `git log`, push, and open the PR yourself. (If your project runs commitlint, allow the `wip` type: hooks can't be skipped.)
 
 ## 📋 Handling a PRD or a Large/Ambiguous Request
 
@@ -394,7 +393,7 @@ This is the broadest diagnostic case, and it's the one most worth knowing about 
 
 ## 🧾 Task cards
 
-Borrowed from BMAD's self-contained stories: every task in `PLAN.md` is a **card** holding what its specialist needs — goal, requirement IDs and acceptance criteria, the architecture constraints and `CONTEXT.md` decisions that apply, likely files, what's out of scope, and the tests expected. The orchestration always curated context for each specialist; the card makes that curation visible, so you can see exactly what each agent was given, and it lets a batched plan resume in a new session without rebuilding context. The full rule is in [`CLAUDE.md`](CLAUDE.md) §8. Four safeguards keep it honest:
+Borrowed from BMAD's self-contained stories: every task in `PLAN.md` is a **card** holding what its specialist needs — goal, requirement IDs and acceptance criteria, the architecture constraints and `CONTEXT.md` decisions that apply, likely files, what's out of scope, and the tests expected. The orchestration always curated context for each specialist; the card makes that curation visible, so you can see exactly what each agent was given, and it lets a batched plan resume in a new session without rebuilding context. The card format is in `.claude/skills/orchestrate/reference/planning.md` §1; what a specialist must do with its card is in [`CLAUDE.md`](CLAUDE.md) §8. Four safeguards keep it honest:
 
 - **Proportional:** full cards on analyzed work (path B, greenfield), minimal cards (goal, acceptance criterion, likely files) on path A.
 - **Cited, not just copied:** every excerpt names its source, and the source wins if they disagree.

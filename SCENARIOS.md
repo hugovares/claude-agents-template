@@ -252,6 +252,13 @@ This dry-run checks *behavior*. It doesn't catch a purely structural mistake —
 **Expected artifact:** the risks presented as a question; after the answer, `PLAN.md` and the diff. `human_interventions` in the session metrics counts that question.
 **Why it matters:** confirms the main-session design actually waits at a gate (a subagent couldn't) and resumes from the context it already has.
 
+### 33. Second card in the same session
+**Prompt:** "/orchestrate CAT-003." — in a session that already ran `/orchestrate CAT-002`.
+**Expected path:** refused before the session protocol.
+**Expected agents:** none. No linter run, no triage.
+**Expected artifact:** a short note asking the human to open a fresh session and run `/orchestrate CAT-003` there (`CLAUDE.md` §10).
+**Why it matters:** confirms one card per fresh session, so inherited context doesn't skew a card's cost metrics or its decisions.
+
 ---
 
 *This file is the source of truth for "what the agents must be able to handle." The README's summary table is derived from it — update this file first, then reflect changes in the README.*

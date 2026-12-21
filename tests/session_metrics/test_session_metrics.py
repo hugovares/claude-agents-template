@@ -82,6 +82,28 @@ def test_metrics_block_ends_at_next_top_level_bullet(metrics):
     assert row["card"] == "X" and row["outcome"] == ""
 
 
+@pytest.mark.parametrize("offset", ["-03:00", "+05:30", "+00:00"])
+def test_heading_with_utc_offset_keeps_it_in_the_date(metrics, offset):
+    row = metrics.rows(f"## 2026-12-21 14:05 {offset} — CAT-002\n- Metrics:\n  - card: CAT-002\n")[0]
+    assert row["date"] == f"2026-12-21 14:05 {offset}"
+    assert row["topic"] == "CAT-002" and row["card"] == "CAT-002"
+
+
+def test_old_and_new_heading_formats_mix_in_one_log(metrics):
+    text = "## 2026-11-30 09:15 — CAT-001\n## 2026-12-21 14:05 -03:00 — CAT-002\n"
+    assert [(r["date"], r["topic"]) for r in metrics.rows(text)] == [
+        ("2026-11-30 09:15", "CAT-001"), ("2026-12-21 14:05 -03:00", "CAT-002")]
+
+
+def test_malformed_offset_is_not_taken_as_a_date(metrics):
+    row = metrics.rows("## 2026-12-21 14:05 -0300 — CAT-002\n")[0]
+    assert row["date"] == "" and row["topic"] == "2026-12-21 14:05 -0300 — CAT-002"
+
+
+def test_template_heading_uses_the_offset_format():
+    assert "## YYYY-MM-DD HH:MM -03:00 — <card id or topic>" in TEMPLATE.read_text()
+
+
 def test_heading_without_date_keeps_text_as_topic(metrics):
     assert metrics.rows("## Free topic\n")[0] == {"date": "", "topic": "Free topic",
                                                      **{f: "" for f in COLUMNS[2:]}}
