@@ -1,0 +1,55 @@
+# Alarm (detection, not prevention): fails when main moves without a merged pull request.
+#
+# This template doesn't create CI. To use this, copy it into your project as
+# .github/workflows/main-push-alarm.yml and turn on notifications for failed workflow runs.
+# It is the backstop for what the local layers can't stop: a push to main made from another
+# clone, from the GitHub web editor, or with `git push --no-verify`. It doesn't undo the push;
+# GitHub branch protection (a ruleset requiring a pull request) is what prevents it, where your
+# plan offers it for this repository.
+#
+# On every push to main it asks the GitHub API which pull requests contain the new head commit
+# (GET /repos/{owner}/{repo}/commits/{sha}/pulls) and passes only if one of them is merged into
+# main. Merge commits, squash merges and rebase merges done through a pull request all pass.
+# The association can lag a few seconds behind the merge, so it retries before failing.
+# Deleting main always fails.
+name: main-push-alarm
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  merged-pull-request:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fail unless the pushed commit comes from a merged pull request into main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          BRANCH: ${{ github.ref_name }}
+          DELETED: ${{ github.event.deleted }}
+          ATTEMPTS: "6"
+          WAIT_SECONDS: "10"
+        run: |
+          set -euo pipefail
+          if [ "$DELETED" = "true" ]; then
+            echo "::error title=$BRANCH was deleted::A push deleted $BRANCH. Restore it and find out who pushed."
+            exit 1
+          fi
+          for attempt in $(seq 1 "$ATTEMPTS"); do
+            merged=$(gh api "repos/$REPO/commits/$SHA/pulls" \
+              --jq "[.[] | select(.merged_at != null and .base.ref == \"$BRANCH\")] | length")
+            if [ "$merged" -gt 0 ]; then
+              echo "$SHA comes from a merged pull request into $BRANCH."
+              exit 0
+            fi
+            if [ "$attempt" -lt "$ATTEMPTS" ]; then sleep "$WAIT_SECONDS"; fi
+          done
+          echo "::error title=Push to $BRANCH without a merged pull request::$SHA is on $BRANCH but no merged pull request into $BRANCH contains it. Someone pushed to $BRANCH directly: review the commit and revert it if needed."
+          exit 1
