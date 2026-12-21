@@ -21,8 +21,10 @@ def detach(repo: Path) -> None:
     (repo / ".git" / "HEAD").write_text("0123456789abcdef0123456789abcdef01234567\n")
 
 
-def guard(command: str, cwd: Path, tool: str = "Bash") -> subprocess.CompletedProcess:
+def guard(command: str, cwd: Path, tool: str = "Bash", agent_id: str | None = None) -> subprocess.CompletedProcess:
     payload = {"tool_name": tool, "tool_input": {"command": command}, "cwd": str(cwd)}
+    if agent_id:
+        payload["agent_id"] = agent_id  # Claude Code adds it only inside a subagent
     return subprocess.run([str(HOOK)], input=json.dumps(payload), capture_output=True, text=True)
 
 
@@ -162,6 +164,94 @@ def test_human_only_commands_are_blocked_on_agent_branch(agent_repo, command, fr
 
 def test_push_is_blocked_even_outside_a_git_repository(tmp_path):
     assert_blocked(guard("git -C . push", tmp_path), "git push is blocked")
+
+
+# ---------- git push: only the card's own branch, from the main session ----------
+
+@pytest.mark.parametrize("command", [
+    "git push origin agent/x",
+    "git push -u origin agent/x",
+    "git push --set-upstream origin agent/x",
+    "git push origin agent/x -u",
+    "git -C . push -u origin agent/x",
+    "/usr/bin/git push -u origin agent/x",
+    'bash -c "git push -u origin agent/x"',
+    'git commit -m "feat(X): y" && git push -u origin agent/x',
+])
+def test_push_of_the_current_agent_branch_to_origin_is_allowed(agent_repo, command):
+    assert_allowed(guard(command, agent_repo))
+
+
+def test_push_allowed_from_a_card_branch_with_a_longer_name(tmp_path):
+    repo = make_repo(tmp_path / "r", "agent/CAT-002")
+    assert_allowed(guard("git push -u origin agent/CAT-002", repo))
+
+
+@pytest.mark.parametrize("command,fragment", [
+    ("git push", "names no remote and branch"),
+    ("git push origin", "names origin"),
+    ("git push -u origin", "names origin"),
+    ("git push upstream agent/x", "names upstream agent/x"),
+    ("git push origin agent/y", "names origin agent/y"),
+    ("git push origin main", "names origin main"),
+    ("git push origin HEAD", "names origin HEAD"),
+    ("git push origin agent/x:main", "names origin agent/x:main"),
+    ("git push origin agent/x:agent/x", "names origin agent/x:agent/x"),
+    ("git push origin +agent/x", "names origin +agent/x"),
+    ("git push origin agent/x main", "names origin agent/x main"),
+    ("git push --force origin agent/x", "with --force"),
+    ("git push -f origin agent/x", "with -f"),
+    ("git push -uf origin agent/x", "with -uf"),
+    ("git push --force-with-lease origin agent/x", "with --force-with-lease"),
+    ("git push --force-with-lease=agent/x origin agent/x", "with --force-with-lease=agent/x"),
+    ("git push --force-if-includes origin agent/x", "with --force-if-includes"),
+    ("git push --delete origin agent/x", "with --delete"),
+    ("git push -d origin agent/x", "with -d"),
+    ("git push --all origin", "with --all"),
+    ("git push --mirror origin", "with --mirror"),
+    ("git push --tags origin agent/x", "with --tags"),
+    ("git push --follow-tags origin agent/x", "with --follow-tags"),
+    ("git push --no-verify origin agent/x", "with --no-verify"),
+    ("git push -u --no-verify origin agent/x", "with --no-verify"),
+    ("git push --receive-pack=x origin agent/x", "with --receive-pack=x"),
+    ("git push -o ci.skip origin agent/x", "with -o"),
+    ("git push --set-upstream=origin origin agent/x", "with --set-upstream=origin"),
+    ("git push origin agent/x -- main", "with --"),
+    ("git -c core.hooksPath=/dev/null push -u origin agent/x", "with git -c/--config-env (core.hookspath)"),
+    ("git -c push.default=current push", "with git -c/--config-env"),
+    ("git --config-env=core.hooksPath=X push -u origin agent/x", "with git -c/--config-env"),
+    ("GIT_DIR=.git git push -u origin agent/x", "GIT_DIR/GIT_WORK_TREE is set"),
+    ("git --git-dir=.git push -u origin agent/x", "--git-dir is set"),
+])
+def test_every_other_push_form_is_blocked_on_an_agent_branch(agent_repo, command, fragment):
+    assert_blocked(guard(command, agent_repo), "git push is blocked", fragment)
+
+
+@pytest.mark.parametrize("branch", ["main", "feature/x", "agent-x", "agents/x"])
+def test_push_is_blocked_from_a_branch_that_is_not_agent(tmp_path, branch):
+    repo = make_repo(tmp_path / "r", branch)
+    assert_blocked(guard(f"git push -u origin {branch}", repo),
+                   "git push is blocked", f"current branch is '{branch}'")
+
+
+def test_push_is_blocked_with_a_detached_head(agent_repo):
+    detach(agent_repo)
+    assert_blocked(guard("git push -u origin agent/x", agent_repo), "git push is blocked", "HEAD is detached")
+
+
+def test_push_is_read_against_the_repo_git_runs_in(agent_repo, main_repo):
+    assert_blocked(guard(f"git -C {main_repo} push -u origin agent/x", agent_repo),
+                   "current branch is 'main'")
+    assert_allowed(guard(f"cd {agent_repo} && git push -u origin agent/x", main_repo))
+
+
+def test_push_is_blocked_in_a_subagent_even_in_the_allowed_form(agent_repo):
+    assert_blocked(guard("git push -u origin agent/x", agent_repo, agent_id="a1b2"),
+                   "git push is blocked in a subagent", "only the main session")
+
+
+def test_stash_push_is_not_a_push(main_repo):
+    assert_allowed(guard("git stash push -m wip", main_repo))
 
 
 @pytest.mark.parametrize("command", [

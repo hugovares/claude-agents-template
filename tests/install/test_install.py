@@ -163,3 +163,33 @@ def test_existing_settings_gain_card_branch_guard_once_and_keep_own_prompt_hooks
     install(tmp_path)
     assert user_prompt_submit(tmp_path) == ["./prompt-lint.sh", CARD_BRANCH_COMMAND]
     assert [c for _, c in pre_tool_use(tmp_path)].count(DELEGATION_COMMAND) == 1
+
+
+# ---------- retired denies: git-guard.sh guards these commands now ----------
+
+def deny_list(target: Path) -> list[str]:
+    return json.loads((target / ".claude" / "settings.json").read_text())["permissions"]["deny"]
+
+
+def test_template_no_longer_denies_git_push_literally():
+    template = json.loads((REPO_ROOT / ".claude" / "settings.json").read_text())
+    assert "Bash(git push *)" not in template["permissions"]["deny"]
+    assert "Bash(git checkout *)" in template["permissions"]["deny"]
+
+
+def test_reinstall_removes_the_old_git_push_deny_and_keeps_the_rest(tmp_path):
+    (tmp_path / ".claude").mkdir()
+    old = {"permissions": {"deny": ["Bash(git push *)", "Bash(git checkout *)", "Bash(rm -rf *)"]}}
+    (tmp_path / ".claude" / "settings.json").write_text(json.dumps(old))
+    result = install(tmp_path)
+    install(tmp_path)
+    deny = deny_list(tmp_path)
+    assert "Bash(git push *)" not in deny
+    assert deny.count("Bash(git checkout *)") == 1
+    assert "Bash(rm -rf *)" in deny
+    assert "removed retired template denies" in result.stdout
+
+
+def test_fresh_install_has_no_git_push_deny(tmp_path):
+    install(tmp_path)
+    assert "Bash(git push *)" not in deny_list(tmp_path)

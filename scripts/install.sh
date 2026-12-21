@@ -43,6 +43,12 @@ for key in ("ask", "deny", "allow"):
     for entry in template_list:
         if entry not in target_list:
             target_list.append(entry)
+# Denies earlier template versions added and the template dropped: git-guard.sh now allows a
+# narrow form of each, which a literal deny would block too. Removed even if the project added
+# the same entry itself (they can't be told apart).
+RETIRED_DENIES = ["Bash(git push *)"]
+if "deny" in perms:
+    perms["deny"] = [e for e in perms["deny"] if e not in RETIRED_DENIES]
 # The guard hook was renamed commit-guard.sh -> git-guard.sh: drop the old registration.
 def without_old_guard(group):
     hooks = group.get("hooks", [])
@@ -62,7 +68,7 @@ for event, template_groups in template.get("hooks", {}).items():
 json.dump(target, open(target_path, "w"), indent=2)
 open(target_path, "a").write("\n")
 PYEOF
-  echo "  - merged .claude/settings.json: added any new base rules and hooks from the template (each hook once), kept everything you'd already added"
+  echo "  - merged .claude/settings.json: added any new base rules and hooks from the template (each hook once), removed retired template denies (git-guard.sh guards those commands now), kept everything else you'd already added"
 else
   cp "$SCRIPT_DIR/.claude/settings.json" "$TARGET_DIR/.claude/settings.json"
   echo "  - copied .claude/settings.json"

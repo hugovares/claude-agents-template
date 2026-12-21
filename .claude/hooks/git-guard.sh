@@ -4,9 +4,15 @@
 # - agent/* branches only (created by the human): git commit, cherry-pick, revert, am, and
 #   reset --hard/--soft/--keep/--merge. commit --amend, -n/--no-verify and -c core.hooksPath
 #   are blocked on every branch.
-# - human-only, on every branch: git push/checkout/switch/merge/rebase/pull, worktree add,
+# - git push, main session only (never a subagent): exactly
+#   `git push [-u|--set-upstream] origin <current branch>` with the current branch agent/*.
+#   Anything else is human-only: another branch or remote, main, a refspec with `:` or `+`,
+#   HEAD, any other option (--force, --force-with-lease, --delete, --all, --mirror, --tags,
+#   --no-verify, ...) and any git -c/--config-env (e.g. -c core.hooksPath= would skip the
+#   git's pre-push hook).
+# - human-only, on every branch: git checkout/switch/merge/rebase/pull, worktree add,
 #   commit-tree, update-ref, symbolic-ref that writes (two args or -d), branch -f/-d/-D/-m/-M/
-#   -c/-C; gh pr create/merge, gh release create, gh repo sync, and gh api with a write method
+#   -c/-C; gh pr merge, gh release create, gh repo sync, and gh api with a write method
 #   (-X POST/PUT/PATCH/DELETE, or -f/-F/--field/--raw-field/--input without -X GET).
 # - human-only, terraform and tofu alike (TF_POLICIES): apply, destroy, import, refresh, taint,
 #   untaint, force-unlock, test (it applies real resources); state rm/mv/push/replace-provider;
@@ -14,14 +20,15 @@
 #   plain text are human-only too: state pull, output -json/-raw, show -json (plain output and
 #   show mask sensitive values). Everything else (init, plan, plan -destroy, validate, fmt, show,
 #   output, state list/show, workspace list/show, ...) is allowed.
-# Human-only commands are caught in every form the parser recognizes — permissions.deny only
-# matches the literal text `git push ...`, so `git -C . push` or `cd x && git push` slip past
-# it. Exit 2 blocks the tool call; the message on stderr goes back to the agent. Silent (exit
-# 0) when it allows.
+# Guarded commands are caught in every form the parser recognizes — permissions.deny only
+# matches the literal text `git checkout ...`, so `git -C . checkout` or `cd x && git checkout`
+# slip past it; git push has no deny entry at all (it would also block the allowed form).
+# Exit 2 blocks the tool call; the message on stderr goes back to the agent. Silent (exit 0)
+# when it allows.
 #
 # Threat model: a cooperative agent that can make mistakes, not an attacker.
-# This is defense in depth next to permissions.deny — not a security boundary.
-# The strongest protection against push is the agent having no push credentials.
+# This is defense in depth next to permissions.deny — not a security
+# boundary. The merge into main stays human: protect main on the platform where you can.
 #
 # Recognized: commands chained with && || ; | & or newlines (and `\` line
 # continuations), ( ... ) and { ... } groups; git global options before the
@@ -203,6 +210,49 @@ def commit_policy(call: GitCall) -> list[str]:
     return problems + require_agent_branch(call, "git commit")
 
 
+IS_SUBAGENT = False  # set in main(): Claude Code adds agent_id to a hook's input only in a subagent
+PUSH_REMOTE = "origin"
+PUSH_UPSTREAM_FLAGS = {"-u", "--set-upstream"}
+PUSH_ALLOWED = f"`git push [-u|--set-upstream] {PUSH_REMOTE} <current branch>` on an {AGENT_BRANCHES} branch"
+
+
+def main_session_only(action: str) -> list[str]:
+    if IS_SUBAGENT:
+        return [f"{action} is blocked in a subagent: only the main session (the /orchestrate run) "
+                f"pushes and opens pull requests. Report back instead."]
+    return []
+
+
+def push_policy(call: GitCall) -> list[str]:
+    """Only `git push [-u|--set-upstream] origin <current agent/* branch>`, from the main session."""
+    blocked = "git push is blocked"
+    problems = main_session_only("git push")
+    if call.config:
+        problems.append(f"{blocked} with git -c/--config-env ({', '.join(sorted(call.config))}): "
+                        f"it could skip the pre-push hook. Allowed: {PUSH_ALLOWED}.")
+    if call.repo_error:
+        return problems + [f"{blocked}: {call.repo_error}, so the branch can't be determined. "
+                           f"Allowed: {PUSH_ALLOWED}."]
+    branch, error = branch_of(call.repo_dir)
+    if error:
+        return problems + [f"{blocked}: {error}. Allowed: {PUSH_ALLOWED}."]
+    options = [a for a in call.args if a.startswith("-")]
+    positional = [a for a in call.args if not a.startswith("-")]
+    extra = [a for a in options if a not in PUSH_UPSTREAM_FLAGS]
+    on_agent_branch = fnmatch.fnmatchcase(branch, AGENT_BRANCHES) and branch != "agent/"
+    if extra:
+        problems.append(f"{blocked} with {' '.join(extra)}: that form is human-only. Allowed: {PUSH_ALLOWED}.")
+    elif not on_agent_branch:
+        problems.append(f"{blocked}: the current branch is '{branch}' ({call.repo_dir}). "
+                        f"Allowed: {PUSH_ALLOWED}; pushing any other branch is human-only.")
+    elif positional != [PUSH_REMOTE, branch]:
+        problems.append(f"{blocked}: `git push {' '.join(call.args)}` names "
+                        f"{'no remote and branch' if not positional else ' '.join(positional)}; "
+                        f"the only allowed push from here is `git push -u {PUSH_REMOTE} {branch}` "
+                        f"(no refspec with ':' or '+', no other remote or branch). Anything else is human-only.")
+    return problems
+
+
 def human_only(command: str) -> Callable[[GitCall], list[str]]:
     def policy(_call: GitCall) -> list[str]:
         return [f"{command} is blocked for every agent, in every form (-C, cd, bash -c, ...): "
@@ -356,12 +406,13 @@ TF_POLICIES: dict[str, Callable[[GitCall], list[str]]] = {
 }
 
 
-HUMAN_ONLY = ["push", "checkout", "switch", "merge", "rebase", "pull", "commit-tree", "update-ref"]
+HUMAN_ONLY = ["checkout", "switch", "merge", "rebase", "pull", "commit-tree", "update-ref"]
 HUMAN_ONLY_GH = ["gh pr create", "gh pr merge", "gh release create", "gh repo sync"]
 AGENT_BRANCH_ONLY = ["cherry-pick", "revert", "am"]
 
 POLICIES: dict[str, Callable[[GitCall], list[str]]] = {
     "commit": commit_policy,
+    "push": push_policy,
     "branch": branch_policy,
     "worktree": worktree_policy,
     "symbolic-ref": symbolic_ref_policy,
@@ -621,6 +672,8 @@ def main() -> int:
         return 0  # not a hook payload we understand; never break unrelated tools
     if payload.get("tool_name") != "Bash":
         return 0
+    global IS_SUBAGENT
+    IS_SUBAGENT = bool(payload.get("agent_id"))
     command = (payload.get("tool_input") or {}).get("command") or ""
     cwd = payload.get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
     try:
