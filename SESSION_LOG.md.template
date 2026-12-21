@@ -16,30 +16,34 @@ Entry format:
 - Learnings: agent or template failures observed in this session
 - Metrics:
   - card: CAT-002
-  - design: orchestrator-subagent
+  - design: orchestration-skill (session: claude-sonnet-5-5)
   - outcome: done
   - acceptance: 3/4
   - qa_rejections: 1
   - human_interventions: 2
   - post_delivery_fixes: human:
   - agents:
-    - orchestrator-architect: tokens=91342 duration=14m05s
     - backend-architect: tokens=48210 duration=6m12s
     - product-qa-reviewer: tokens=? duration=?
-  - session_total: tokens=? duration=?
+  - session_total: tokens=? duration=31m40s
 ```
 
 Metrics — same fields in every entry, so runs of the same card compare
 (`scripts/session-metrics.py` prints them as a table, `--csv` as CSV):
-- `card`: card ID or `none`. `design`: short free text naming the setup
-  under test. `outcome`: `done` | `in_progress` | `blocked`.
+- `card`: card ID or `none`. `design`: the setup under test; for the
+  `/orchestrate` skill, `orchestration-skill (session: <model>)` with the
+  model the session ran on.
+  `outcome`: `done` | `in_progress` | `blocked`.
 - `acceptance`: scenarios approved in `product-qa-reviewer`'s first review
   / total. `qa_rejections`, `human_interventions` (stops or questions to the
-  human), `post_delivery_fixes` (fixes the human asked for after delivery;
-  may be filled in later): counts.
-- `agents`: one line per subagent used, the orchestrator included, with the
-  tokens and duration its Agent tool result reported. `session_total`: the
-  whole session.
+  human, gates included), `post_delivery_fixes` (fixes the human asked for
+  after delivery; may be filled in later): counts.
+- `agents`: one line per specialist subagent used, with the tokens and
+  duration its Agent tool result reported. Orchestration runs in the main
+  session, so it has no line here: its cost is `session_total`, the whole
+  session (duration from `date` at start and end; tokens from the human).
+- Older entries with `design: orchestrator-subagent` come from the previous
+  design, where orchestration was a subagent with its own `agents` line.
 - Never estimate a number. A whole field you can't measure is `human:`; a
   value inside `agents` or `session_total` you can't measure is `?`. The
   human fills both in later, from the agent map.

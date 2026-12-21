@@ -8,7 +8,7 @@
 
 ## 🏛 Architecture
 
-The suite follows a **Coordinator/Orchestrator pattern**. Every request first goes through a triage step in `orchestrator-architect`, which sorts it into one of three paths: straight to implementation, through requirements/architecture analysis first, or — if it's not asking for a code change at all — a read-only diagnostic that never touches the codebase. A product idea too vague to analyze gets sent to the `/discovery` skill first (Step 0).
+The suite follows a **Coordinator/Orchestrator pattern**, with the coordinator in your main session: the `/orchestrate` skill (`.claude/skills/orchestrate/`). Every request first goes through its triage step, which sorts it into one of three paths: straight to implementation, through requirements/architecture analysis first, or — if it's not asking for a code change at all — a read-only diagnostic that never touches the codebase. A product idea too vague to analyze gets sent to the `/discovery` skill first (Step 0).
 
 **Step 0 — Discovery** (optional, for a vague product idea — no brief, PRD, or spec yet):
 
@@ -19,10 +19,10 @@ The suite follows a **Coordinator/Orchestrator pattern**. Every request first go
                --> continues as path B below, from the approved PRD
 ```
 
-**Step 1 — Triage** (`orchestrator-architect` reads the request and picks one path):
+**Step 1 — Triage** (`/orchestrate` reads the request and picks one path):
 
 ```text
-[ Developer's request ] --> [ orchestrator-architect: triage ] --> one of:
+[ /orchestrate <card or request> ] --> [ triage, in the main session ] --> one of:
 
   A) Simple, scoped, clear acceptance criterion
      --> go straight to Step 2 below.
@@ -31,9 +31,9 @@ The suite follows a **Coordinator/Orchestrator pattern**. Every request first go
      --> [ product-analyst ]        writes/updates BACKLOG.md
      --> [ solutions-architect ]    writes ARCHITECTURE_IMPACT.md
          (new project, no code yet? --> designs ARCHITECTURE.md instead)
-         (significant impact / new design? --> stop, ask for human approval)
+         (significant impact / new design? --> asks you, waits for approval)
      --> [ product-qa-reviewer ]    readiness check on the batch: PASS / CONCERNS / FAIL
-         (CONCERNS or FAIL? --> fix via owner or stop, ask the human)
+         (CONCERNS or FAIL? --> fix via owner, or asks you and waits)
      --> pick a story, go to Step 2 below.
 
   C) Diagnostic — audit, architectural/security/performance/test-quality
@@ -53,7 +53,7 @@ The suite follows a **Coordinator/Orchestrator pattern**. Every request first go
 **Step 2 — Implementation** (only reached from paths A or B above):
 
 ```text
-                   [ orchestrator-architect ]  <-- writes PLAN.md, delegates via the Agent tool
+                   [ /orchestrate (main session) ]  <-- writes PLAN.md, delegates via the Agent tool
                                  │
       ┌──────────────────────────┼──────────────────────────┬──────────────────────────┐
       ▼                          ▼                          ▼                          ▼
@@ -79,13 +79,16 @@ The suite follows a **Coordinator/Orchestrator pattern**. Every request first go
 
 No agent pushes, merges, or opens a PR, in any invocation form — see [Guardrails](#-guardrails).
 
-Only `orchestrator-architect` can invoke other sub-agents (it's the only one with the `Agent` tool, scoped to this exact list). Every other agent works within its own lane and reports back to it.
+Only the main session delegates: no agent file lists the `Agent` tool (`scripts/check-agent-refs.sh` fails if one does). Every specialist works within its own lane and reports back to the session running `/orchestrate`.
+
+**Why a skill and not a subagent:** the coordinator used to be a subagent of its own. A subagent can't stop at a gate and wait for your answer — it runs to completion and returns once — it receives a reconstructed context instead of the conversation, and it costs one more context window. The main session can ask you at every gate (readiness `CONCERNS`, a second QA rejection, significant architectural impact) and already has the context. The orchestration rules live in `.claude/skills/orchestrate/`: a short `SKILL.md` plus reference files read only at the step that needs them.
+
+**Migrating from the subagent design:** the orchestrator-architect agent file was removed; `install.sh` deletes `.claude/agents/orchestrator-architect.md` from a project it updates. Run `/orchestrate <card-id or request>` where you used to mention that agent. Session-log entries from before the change keep their orchestrator line under `agents` as history.
 
 ## 👥 Agent Roster (`.claude/agents/`)
 
 | Agent | Color | Focus |
 |---|---|---|
-| `orchestrator-architect` | 🔴 red | Triages requests, breaks them into a `PLAN.md`, and delegates to the right specialists in sequence. |
 | `product-analyst` | 🩷 pink | Writes `PRD.md` from a `PRODUCT_BRIEF.md` (stopping for your approval), and turns a PRD or ambiguous request into `BACKLOG.md` — epics, user stories, acceptance criteria, each traced to a requirement ID. |
 | `solutions-architect` | 🟣 purple | Designs the reference architecture (`ARCHITECTURE.md`) for a new project; assesses structural/architectural impact before implementation; audits the codebase for architecture/performance/**application-level** security. Runs on Opus — the judgment-heavy half of what used to be one agent (see [Model per agent](#model-per-agent-cost-vs-quality)). |
 | `solutions-architect-deep` | 🟣 purple | Identical to `solutions-architect` — same responsibilities, same rules, reads that file at runtime instead of repeating it — but on Fable. Only invoked when the user explicitly asks an audit to go exceptionally deep; never a default. |
@@ -99,9 +102,9 @@ Only `orchestrator-architect` can invoke other sub-agents (it's the only one wit
 | `deep-research-technologist` | 🩵 cyan | Researches external technology (compares libraries/frameworks, evaluates a migration, verifies a claim about a tool/service) by fetching and citing primary sources — not this codebase's own code, that's `solutions-architect`'s lane. Only invoked when the user explicitly asks for outside research. Runs on Sonnet. |
 | `deep-research-technologist-fable` | 🩵 cyan | Identical to `deep-research-technologist` — reads that file at runtime instead of repeating it — but on Fable. Only invoked when the user explicitly asks the research to go exceptionally deep; never a default. |
 
-There are 13 agents and only 8 colors, so colors are shared by functional proximity: purple for architecture (`solutions-architect`, its `-deep` variant, `codebase-cartographer`), orange for infrastructure/operations (`devops-secops-engineer`, `data-telemetry-architect`), cyan for turning a qualitative ask into something concrete (`ui-ux-design-system` and both research agents).
+There are 12 agents and only 8 colors, so colors are shared by functional proximity: purple for architecture (`solutions-architect`, its `-deep` variant, `codebase-cartographer`), orange for infrastructure/operations (`devops-secops-engineer`, `data-telemetry-architect`), cyan for turning a qualitative ask into something concrete (`ui-ux-design-system` and both research agents).
 
-Each file's `description` field is written so Claude Code can also route work to the right specialist automatically, even without going through the orchestrator — see each agent's `.md` file for its full responsibilities and rules.
+Each file's `description` field is written so Claude Code can also route work to the right specialist automatically, even without going through `/orchestrate` — see each agent's `.md` file for its full responsibilities and rules.
 
 ## ✅ What the Agents Can Handle
 
@@ -128,12 +131,12 @@ Each file's `description` field is written so Claude Code can also route work to
 
 This table is a summary of [`SCENARIOS.md`](SCENARIOS.md), the canonical checklist of behaviors the agent suite must keep covering. It's a **manual regression checklist**, not automated tests — this repo has no application code of its own, so a scenario here only verifies *routing* (which agents get called, in what order), not implementation quality.
 
-**Whenever you edit an agent's `description`/rules or the orchestrator's triage logic**, dry-run `SCENARIOS.md` before committing:
+**Whenever you edit an agent's `description`/rules or the `/orchestrate` skill's triage logic**, dry-run `SCENARIOS.md` before committing, in a fresh session:
 
 ```
-@orchestrator-architect Without actually doing the work, walk through
-SCENARIOS.md and tell me, for each scenario, which agents you'd invoke
-and in what order. Flag any that don't match the "Expected path" column.
+/orchestrate Without actually doing the work, walk through SCENARIOS.md
+and tell me, for each scenario, which agents you'd invoke and in what
+order. Flag any that don't match the "Expected path" column.
 ```
 
 If a change adds a new capability worth remembering, add it as a new scenario there first, then reflect it in the table above.
@@ -153,15 +156,15 @@ Everything that leaves your machine or lands on `main` stays **human-only**. Age
 
 ### Branching, pull requests, and merge conflicts
 
-Branch strategy is a standing decision, not a per-request one: the first time any request reaches implementation, `orchestrator-architect` asks once — feature/fix branch + PR by default, direct on the current branch, or something conditional — and records the answer in `CONTEXT.md` §6. Every request after that follows it silently, no re-asking. When the recorded strategy calls for a branch, it proposes a `feature/<slug>` or `fix/<slug>` name and, once code is ready, hands you a copy-pasteable block: the branch command, the commit (with a drafted Conventional Commits message), the push, and — only if you separately ask for a PR — a `gh pr create` with a drafted title/description. You run all of it yourself. If you get stuck on a merge/rebase conflict, `devops-secops-engineer` can help: it reads both sides and edits the conflicting files to resolve the markers, but it doesn't run `git add`/`commit`/`merge`/`rebase` itself either — you finish with the commands it gives you.
+Branch strategy is a standing decision, not a per-request one: the first time any request reaches implementation, `/orchestrate` asks once — feature/fix branch + PR by default, direct on the current branch, or something conditional — and records the answer in `CONTEXT.md` §6. Every request after that follows it silently, no re-asking. When the recorded strategy calls for a branch, it proposes a `feature/<slug>` or `fix/<slug>` name and, once code is ready, hands you a copy-pasteable block: the branch command, the commit (with a drafted Conventional Commits message), the push, and — only if you separately ask for a PR — a `gh pr create` with a drafted title/description. You run all of it yourself. If you get stuck on a merge/rebase conflict, `devops-secops-engineer` can help: it reads both sides and edits the conflicting files to resolve the markers, but it doesn't run `git add`/`commit`/`merge`/`rebase` itself either — you finish with the commands it gives you.
 
 ### Model per agent (cost vs. quality)
 
-All agents run on the Sonnet tier except `solutions-architect`, which runs on Opus. The reasoning: `solutions-architect` makes the highest-stakes calls in the suite (a missed architectural risk can slip through silently, since it only escalates to you when *it* judges the impact significant) and is invoked far less often than the tactical agents — so the extra cost applies to a small slice of total usage. `orchestrator-architect` runs on every single request, so bumping its model would multiply cost across all usage for a triage decision Sonnet already handles well; it stays on Sonnet by design, not by oversight.
+All agents run on the Sonnet tier except `solutions-architect`, which runs on Opus. The reasoning: `solutions-architect` makes the highest-stakes calls in the suite (a missed architectural risk can slip through silently, since it only escalates to you when *it* judges the impact significant) and is invoked far less often than the tactical agents — so the extra cost applies to a small slice of total usage. Orchestration has no `model:` of its own: `/orchestrate` runs on whatever model your session uses, and the session log records it (`design: orchestration-skill (session: <model>)`) so runs stay comparable. It runs on every request, so Sonnet is the sensible session default for it.
 
 Onboarding (`CONTEXT.md` drafting) and diagrams are mechanical, so they live in `codebase-cartographer` on Haiku instead of paying Opus rates — a subagent has one `model:` per file, so splitting by stakes was the only way. The same logic splits security: application/architecture-level to `solutions-architect`, dependency/infra to `devops-secops-engineer`.
 
-**A fourth tier, Fable, exists above Opus** — Anthropic's own guidance positions it for "demanding reasoning and long-horizon agentic work," recommended only once evals on Opus at its highest effort still fall short. It's also the slowest and most expensive tier. Two agents, `solutions-architect-deep` and `deep-research-technologist-fable`, exist purely to put that tier behind an explicit ask: each is a thin file whose only job is to read its base agent's `.md` file at runtime and follow it exactly, so the "deep" variant can never drift out of sync with the agent it mirrors — the two just run on different models. `orchestrator-architect` only ever selects one when the user's own wording asks for exceptional depth (see `SCENARIOS.md` #14-15); it never appears in the automatic diagnostic fan-out. This is deliberate: Fable is built for exactly the kind of multi-hour unattended session the ["batch scope" rule](#runaway-loops-and-unverified-claims) otherwise tries to bound, so it stays rare and opt-in rather than a default upgrade path. Claude Code now lets Claude pick the model per subagent call (a per-invocation `model` parameter that takes precedence over the agent file's `model:` — see [Choose a model](https://code.claude.com/docs/en/sub-agents#choose-a-model)), so folding the deep/Fable variants into that parameter is a pending decision.
+**A fourth tier, Fable, exists above Opus** — Anthropic's own guidance positions it for "demanding reasoning and long-horizon agentic work," recommended only once evals on Opus at its highest effort still fall short. It's also the slowest and most expensive tier. Two agents, `solutions-architect-deep` and `deep-research-technologist-fable`, exist purely to put that tier behind an explicit ask: each is a thin file whose only job is to read its base agent's `.md` file at runtime and follow it exactly, so the "deep" variant can never drift out of sync with the agent it mirrors — the two just run on different models. `/orchestrate` only ever selects one when the user's own wording asks for exceptional depth (see `SCENARIOS.md` #14-15); it never appears in the automatic diagnostic fan-out. This is deliberate: Fable is built for exactly the kind of multi-hour unattended session the ["batch scope" rule](#runaway-loops-and-unverified-claims) otherwise tries to bound, so it stays rare and opt-in rather than a default upgrade path. Claude Code now lets Claude pick the model per subagent call (a per-invocation `model` parameter that takes precedence over the agent file's `model:` — see [Choose a model](https://code.claude.com/docs/en/sub-agents#choose-a-model)), so folding the deep/Fable variants into that parameter is a pending decision.
 
 Every agent's `model:` is a tier alias (`sonnet`, `opus`, `haiku`, `fable`, or `inherit`), never a full model ID, so no subagent breaks when a model generation is retired; `scripts/check-agent-refs.sh` fails on a pinned ID. The trade-off: an alias always follows the newest generation of its tier, so agent behavior can shift when a new model ships. A project that needs reproducibility can pin full IDs deliberately, knowing the check will require an explicit entry in its `PINNED_MODEL_EXCEPTIONS` list.
 
@@ -169,20 +172,20 @@ Every agent's `model:` is a tier alias (`sonnet`, `opus`, `haiku`, `fable`, or `
 
 Two failure modes worth guarding against explicitly: an agent grinding on a task without converging (burning tokens), and an agent asserting something is done/working without having actually checked.
 
-- **`maxTurns` per agent** (in each `.claude/agents/*.md`): caps how many turns a single sub-agent invocation can take. When it's hit, Claude Code returns the output marked as partial instead of erroring, and `orchestrator-architect` is instructed to resume it once with a focused ask — if it's still not done after that, it stops and tells you what's unfinished instead of presenting partial work as complete. Values are a starting point (30 for the implementation-heavy agents, 20-25 for analysis/review agents, 70 for the orchestrator itself, which coordinates everyone else) — tune them once you see real usage. Requires Claude Code v2.1.246+ for the partial-output marking.
-- **Capped rejection loop:** if `product-qa-reviewer` rejects a delivery twice on the same story without resolving it, `orchestrator-architect` stops retrying and escalates to you with a summary of what was tried — instead of cycling indefinitely.
+- **`maxTurns` per agent** (in each `.claude/agents/*.md`): caps how many turns a single sub-agent invocation can take. When it's hit, Claude Code returns the output marked as partial instead of erroring, and `/orchestrate` is instructed to resume it once with a focused ask — if it's still not done after that, it stops and tells you what's unfinished instead of presenting partial work as complete. Values are a starting point (30 for the implementation-heavy agents, 20-25 for analysis/review agents) — tune them once you see real usage. The orchestration itself runs in your session, which you can interrupt at any time. Requires Claude Code v2.1.246+ for the partial-output marking.
+- **Capped rejection loop:** if `product-qa-reviewer` rejects a delivery twice on the same story without resolving it, `/orchestrate` stops retrying, summarizes what was tried, and asks you how to proceed — instead of cycling indefinitely.
 - **Evidence over assertion** (`CLAUDE.md` §6): no agent may report a test as passing, a build as working, or a migration as applied without having actually run the command and relaying its real output. `product-qa-reviewer` specifically re-runs the test suite itself rather than trusting another agent's summary.
 
 None of this is a hallucination *detector* — Claude Code doesn't have one. It's a combination of hard caps (`maxTurns`) and behavioral rules that make ungrounded claims and endless loops easier to catch before they reach your `git diff`.
 
-### Why some orchestrator rules exist
+### Why some orchestration rules exist
 
-`orchestrator-architect.md` is kept as instructions only; the reasons behind its less obvious rules live here, so the model doesn't pay for the history on every request.
+`.claude/skills/orchestrate/` is kept as instructions only; the reasons behind its less obvious rules live here, so the model doesn't pay for the history on every request.
 
 - **Read-only override, re-checked before every write:** told to run a read-only post-fix verification and explicitly not to implement or delegate, an earlier version rewrote `PLAN.md` into a multi-task plan and executed three of its tasks anyway (uncommitted, but unauthorized). Unlike the git commands, this can't be blocked mechanically, so the rule is a re-read before every write, not a one-time check (`SCENARIOS.md` #12).
 - **Batches are a count, not a judgment:** every sub-agent call draws on the account's session/usage quota — a fixed-window rate limit, separate from the context window. A run that fans out to several heavy specialists back-to-back can exhaust it mid-flight and leave work half-done and uncommitted, which is worse than pausing on purpose. Blind runs split the same request inconsistently while the rule mixed "independent epics" with "3+ specialists," so it's now purely a count (`SCENARIOS.md` #24).
-- **Outside research and deep variants are explicit-only:** the research and Fable-tier agents are slower and costlier, and Fable is built for exactly the long unattended runs the batch rule bounds. Blind runs showed the orchestrator upgrading ordinary design questions to research on its own judgment, so it now needs the user's wording (`SCENARIOS.md` #15).
-- **Routing triggers live in the orchestrator, not only in agent descriptions:** several blind-run failures (security fan-out, research, screens without a frontend card, logging) came from a condition written in a specialist's own description but missing from the orchestrator, which is the one deciding. Each trigger now has one home: which cards a request needs is in `orchestrator-architect` §4; the card format is in `CLAUDE.md` §8.
+- **Outside research and deep variants are explicit-only:** the research and Fable-tier agents are slower and costlier, and Fable is built for exactly the long unattended runs the batch rule bounds. Blind runs showed the orchestration upgrading ordinary design questions to research on its own judgment, so it now needs the user's wording (`SCENARIOS.md` #15).
+- **Routing triggers live in the orchestration, not only in agent descriptions:** several blind-run failures (security fan-out, research, screens without a frontend card, logging) came from a condition written in a specialist's own description but missing from the orchestration, which is the one deciding. Each trigger now has one home: which cards a request needs is in `.claude/skills/orchestrate/reference/planning.md` §2; the card format in §1 of that file.
 
 ### Mechanical quality gate
 
@@ -196,15 +199,19 @@ Everything above is either a hard cap on turns or a behavioral rule — an agent
 
 ### Onboarding an existing codebase
 
-If you point this template at a project that already has code and no `CONTEXT.md`, `orchestrator-architect` notices before triaging anything and has `codebase-cartographer` scan the codebase to draft `CONTEXT.md` itself (stack, folder structure, scripts) — you fill in the product/business sections (§1), which can't be inferred from code. This is a descriptive task, not a judgment call, so it's handled by the cheaper of the two architecture-adjacent agents rather than `solutions-architect`.
+If you point this template at a project that already has code and no `CONTEXT.md`, `/orchestrate` notices before triaging anything and has `codebase-cartographer` scan the codebase to draft `CONTEXT.md` itself (stack, folder structure, scripts) — you fill in the product/business sections (§1), which can't be inferred from code. This is a descriptive task, not a judgment call, so it's handled by the cheaper of the two architecture-adjacent agents rather than `solutions-architect`.
 
 ## 📁 Repository Structure
 
 ```text
 claude-agents-template/
 ├── .claude/
-│   ├── agents/                          # 13 sub-agents (see Agent Roster)
-│   ├── skills/discovery/SKILL.md        # /discovery: product discovery conversation → PRODUCT_BRIEF.md
+│   ├── agents/                          # 12 specialist sub-agents (see Agent Roster)
+│   ├── skills/
+│   │   ├── orchestrate/                 # /orchestrate: triage, gates, PLAN.md, delegation, checkpoints, metrics
+│   │   │   ├── SKILL.md                 # Short entry point, read on invocation
+│   │   │   └── reference/               # Per-step detail, read only when that step is reached
+│   │   └── discovery/SKILL.md           # /discovery: product discovery conversation → PRODUCT_BRIEF.md
 │   ├── hooks/
 │   │   ├── git-guard.sh                 # PreToolUse: human-only git/gh in every form; commits only on agent/*
 │   │   ├── test-gate.sh                 # Unregistered test gate (see Mechanical quality gate)
@@ -264,16 +271,16 @@ git clone https://github.com/your-org/claude-agents-template.git
 
 This copies `.claude/` (agents, hooks, skills; `settings.json` is merged, not overwritten), `CLAUDE.md`, the card contract, schema and scripts, and `requirements-dev.txt` (warning only if yours differs); it creates `cards/`, `SESSION_LOG.md`, `SESSION_LOG.md.template` and `CONTEXT.md` only if missing, and adds `__pycache__/` to `.gitignore` once. Re-running it is safe.
 
-Either way, the last step is always the same: **fill in `CONTEXT.md`** with the new project's actual stack, folder layout, and scripts — this is what `orchestrator-architect` reads before planning any work.
+Either way, the last step is always the same: **fill in `CONTEXT.md`** with the new project's actual stack, folder layout, and scripts — this is what `/orchestrate` reads before planning any work.
 
 ## 🔄 Daily Workflow
 
 1. Start `claude` in your project root and describe the work:
    ```
-   @orchestrator-architect Implement a password reset flow: generate a
+   /orchestrate Implement a password reset flow: generate a
    time-limited token, email it, add a reset screen, and log the attempt.
    ```
-2. `orchestrator-architect` reads `CONTEXT.md`, writes `PLAN.md`, and delegates to the specialists the request needs, with `product-qa-reviewer` last.
+2. The skill reads `CONTEXT.md`, writes `PLAN.md`, and delegates to the specialists the request needs, with `product-qa-reviewer` last.
 3. On an `agent/*` branch you created, it makes a checkpoint commit per card that passes; anywhere else it commits nothing. Either way it shows the `git diff` (or `git log` of the checkpoints) and a copy-pasteable block of what's left for you: commit if needed, push, and `gh pr create` if you ask for a PR. Agents never push, merge, or open PRs.
 
 ### Card-driven workflow
@@ -286,48 +293,48 @@ Either way, the last step is always the same: **fill in `CONTEXT.md`** with the 
    git switch -c agent/CAT-002
    ```
    ```
-   @orchestrator-architect implement CAT-002
+   /orchestrate CAT-002
    ```
    A card with open questions stops with the list; a missing card stops too. Each card that passes ends in a checkpoint like `feat(CAT-002): render category listing`.
 5. End by the protocol: card `status:` updated, a `SESSION_LOG.md` entry, then a `wip(...)` checkpoint holding both if work is unfinished. Then review `git log`, push, and open the PR yourself. (If your project runs commitlint, allow the `wip` type: hooks can't be skipped.)
 
 ## 📋 Handling a PRD or a Large/Ambiguous Request
 
-Not every request should go straight to implementation. When you hand the orchestrator a PRD, a spec document, or a request that plausibly spans multiple features, it routes through analysis first instead of guessing:
+Not every request should go straight to implementation. When you hand `/orchestrate` a PRD, a spec document, or a request that plausibly spans multiple features, it routes through analysis first instead of guessing:
 
 ```
-@orchestrator-architect Here's the PRD for the referral program
+/orchestrate Here's the PRD for the referral program
 (prd-referral-program.pdf attached). Let's start on this.
 ```
 
-1. `orchestrator-architect` triages the request. A PRD like this — multiple features, cross-cutting — triggers the analysis path instead of direct implementation.
+1. `/orchestrate` triages the request. A PRD like this — multiple features, cross-cutting — triggers the analysis path instead of direct implementation.
 2. `product-analyst` reads the PRD and writes `BACKLOG.md`: epics broken into user stories, each with acceptance criteria, a rough size (S/M/L), a suggested priority, and any open questions the PRD left unanswered. It asks you to resolve those questions rather than guessing.
-3. For the story you pick to work on next, `solutions-architect` checks whether it forces a structural change (new service, breaking API, schema migration, cross-module ripple) and writes its finding to `ARCHITECTURE_IMPACT.md`. If the impact is significant, it stops and asks for your explicit approval before any code gets written; if it's negligible, it says so and the orchestrator proceeds directly.
-4. Before any code, `product-qa-reviewer` runs a **readiness check** on the batch about to be built: every requirement maps to a story and vice versa, no story contradicts the architecture, no open question is still blocking, and every acceptance criterion is testable. `PASS` proceeds; `CONCERNS` stops to show you the risks; `FAIL` goes back to the owning agent once, and to you if it still fails.
+3. For the story you pick to work on next, `solutions-architect` checks whether it forces a structural change (new service, breaking API, schema migration, cross-module ripple) and writes its finding to `ARCHITECTURE_IMPACT.md`. If the impact is significant, the session asks for your explicit approval and waits before any code gets written; if it's negligible, it says so and the orchestration proceeds directly.
+4. Before any code, `product-qa-reviewer` runs a **readiness check** on the batch about to be built: every requirement maps to a story and vice versa, no story contradicts the architecture, no open question is still blocking, and every acceptance criterion is testable. `PASS` proceeds; `CONCERNS` shows you the risks and asks whether to proceed; `FAIL` goes back to the owning agent once, and to you (a question in the session) if it still fails.
 5. From there, it's the same flow as any other request: `PLAN.md`, delegation to the relevant specialists, `product-qa-reviewer`, and the diff for your approval. On analyzed work, each task in `PLAN.md` is a full **task card** (see the Task cards section below).
 
 `BACKLOG.md` persists across sessions — each time you come back to work on the next story, `product-analyst` updates it rather than starting over. A short, clearly-scoped request (like the password reset example above) skips straight past `product-analyst`/`solutions-architect` — they only add value when there's real ambiguity or structural risk to catch. The readiness check is skipped there too, for the same reason.
 
 ### Starting from a vague idea: `/discovery`
 
-When all you have is an idea — "something to help clinics with no-shows" — the orchestrator can't decompose it without inventing the problem, the users, or the first version's scope. It stops and recommends `/discovery` instead. The same goes for an open-ended improvement to something that already exists ("the checkout feels clunky") — as long as the request doesn't name what to change or the outcome to reach; a style brief like "make it feel more executive" still goes straight to `ui-ux-design-system`. When improving an existing area, the skill looks at how it works today before asking what should change. That's a **skill**, not a sub-agent, on purpose: discovery is a conversation, and a sub-agent runs to completion and returns once — it can't actually wait for your answer and follow up on it (the same limitation behind the git guardrails). The skill runs in your main session, one to three questions at a time: problem and people, a divergent round (reframings, alternative solutions, the riskiest assumption), then convergence on an MVP, what's out of scope, measurable success metrics, and constraints. It plays the brief back to you for confirmation, then writes `PRODUCT_BRIEF.md` and stops.
+When all you have is an idea — "something to help clinics with no-shows" — `/orchestrate` can't decompose it without inventing the problem, the users, or the first version's scope. It stops and recommends `/discovery` instead. The same goes for an open-ended improvement to something that already exists ("the checkout feels clunky") — as long as the request doesn't name what to change or the outcome to reach; a style brief like "make it feel more executive" still goes straight to `ui-ux-design-system`. When improving an existing area, the skill looks at how it works today before asking what should change. That's a **skill**, not a sub-agent, on purpose: discovery is a conversation, and a sub-agent runs to completion and returns once — it can't actually wait for your answer and follow up on it (the same limitation behind the git guardrails). The skill runs in your main session, one to three questions at a time: problem and people, a divergent round (reframings, alternative solutions, the riskiest assumption), then convergence on an MVP, what's out of scope, measurable success metrics, and constraints. It plays the brief back to you for confirmation, then writes `PRODUCT_BRIEF.md` and stops.
 
-From there, ask the orchestrator to turn the brief into a PRD: `product-analyst` writes `PRD.md` with stable requirement IDs (`FR-1`, `NFR-1`, …), bounded by the brief — out-of-scope stays out, gaps become open questions — and the orchestrator **always stops for your approval of the PRD** before building a backlog from it. Stories in `BACKLOG.md` then cite those IDs, which is what lets the readiness check confirm nothing was dropped or invented. If you already have your own PRD or spec, skip all of this — it plays the same role. And if you'd rather skip discovery on a vague request, just say so: the orchestrator routes it to analysis and the gaps become open questions in the backlog.
+From there, run `/orchestrate` to turn the brief into a PRD: `product-analyst` writes `PRD.md` with stable requirement IDs (`FR-1`, `NFR-1`, …), bounded by the brief — out-of-scope stays out, gaps become open questions — and the session **always asks for your approval of the PRD** before building a backlog from it. Stories in `BACKLOG.md` then cite those IDs, which is what lets the readiness check confirm nothing was dropped or invented. If you already have your own PRD or spec, skip all of this — it plays the same role. And if you'd rather skip discovery on a vague request, just say so: `/orchestrate` routes it to analysis and the gaps become open questions in the backlog.
 
 ### Starting a new project from scratch
 
-On an empty repository, there's no codebase for an impact assessment to measure against. When the request is to build a new product or system, `solutions-architect` designs a **reference architecture** in `ARCHITECTURE.md` after `product-analyst` writes the backlog: module boundaries, stack choices with the alternatives it rejected, a high-level data model, cross-cutting concerns, and open questions. It defaults to the simplest structure that fits (a modular monolith unless something concrete justifies more), and where a stack choice depends on current outside information it tells you to ask for `deep-research-technologist` instead of answering from memory. The orchestrator always stops for your approval of that design, then the readiness check runs as usual.
+On an empty repository, there's no codebase for an impact assessment to measure against. When the request is to build a new product or system, `solutions-architect` designs a **reference architecture** in `ARCHITECTURE.md` after `product-analyst` writes the backlog: module boundaries, stack choices with the alternatives it rejected, a high-level data model, cross-cutting concerns, and open questions. It defaults to the simplest structure that fits (a modular monolith unless something concrete justifies more), and where a stack choice depends on current outside information it tells you to ask for `deep-research-technologist` instead of answering from memory. The session always asks for your approval of that design, then the readiness check runs as usual.
 
 ## 🖼 Implementing a Screen from an Image, Figma, or Lovable
 
-Claude reads images natively, so a screenshot or an exported Figma frame works out of the box — no extra tooling required. Attach the image and mention the orchestrator:
+Claude reads images natively, so a screenshot or an exported Figma frame works out of the box — no extra tooling required. Attach the image and run `/orchestrate`:
 
 ```
-@orchestrator-architect Here's the checkout screen layout (image attached).
+/orchestrate Here's the checkout screen layout (image attached).
 Implement it.
 ```
 
-`orchestrator-architect` calls `ui-ux-design-system` **first**: it reads the image and writes a spec (component breakdown, spacing/color mapped to design tokens, and the Loading/Error/Empty/Success states expected for each component) before `frontend-engineer` implements it. This keeps a design handoff from skipping straight to code without going through token discipline and accessibility review.
+`/orchestrate` calls `ui-ux-design-system` **first**: it reads the image and writes a spec (component breakdown, spacing/color mapped to design tokens, and the Loading/Error/Empty/Success states expected for each component) before `frontend-engineer` implements it. This keeps a design handoff from skipping straight to code without going through token discipline and accessibility review.
 
 What to attach depends on the source:
 - **Screenshot / exported PNG or SVG:** attach directly, works as-is.
@@ -339,19 +346,19 @@ What to attach depends on the source:
 You don't need an attached image to ask for a visual change — a qualitative brief works too:
 
 ```
-@orchestrator-architect Make screen "A" feel more executive.
+/orchestrate Make screen "A" feel more executive.
 ```
 
 `ui-ux-design-system` still goes first: it interprets the brief into concrete token changes (palette, type scale, spacing density) and writes a short rationale for why those changes read as "more executive," before `frontend-engineer` implements them.
 
 ## 🔍 Diagnostics: Audits, Recommendations, Diagrams, and Legacy Reviews
 
-Some requests aren't asking for a code change at all — they're asking for an assessment. The orchestrator's triage recognizes this and routes to whichever specialist(s) fit, skipping `PLAN.md`, delegation, and the git diff entirely. Nothing gets written or changed in any of the examples below — if you then say "go ahead and implement recommendation #2," *that* becomes a new request, which goes back through triage like any other.
+Some requests aren't asking for a code change at all — they're asking for an assessment. The `/orchestrate` triage recognizes this and routes to whichever specialist(s) fit, skipping `PLAN.md`, delegation, and the git diff entirely. Nothing gets written or changed in any of the examples below — if you then say "go ahead and implement recommendation #2," *that* becomes a new request, which goes back through triage like any other.
 
 ### Architecture, performance, and security recommendations
 
 ```
-@orchestrator-architect Based on the current codebase, what architectural
+/orchestrate Based on the current codebase, what architectural
 improvements would you recommend for performance and security?
 ```
 
@@ -360,7 +367,7 @@ improvements would you recommend for performance and security?
 ### System diagram
 
 ```
-@orchestrator-architect Draw a diagram of the current system architecture
+/orchestrate Draw a diagram of the current system architecture
 and its integrations.
 ```
 
@@ -369,7 +376,7 @@ and its integrations.
 ### Test-quality audit (mutation testing)
 
 ```
-@orchestrator-architect How good are our tests on the payment module,
+/orchestrate How good are our tests on the payment module,
 really — not just coverage, would they actually catch a bug?
 ```
 
@@ -378,16 +385,16 @@ really — not just coverage, would they actually catch a bug?
 ### Legacy codebase review
 
 ```
-@orchestrator-architect I inherited this repo. Help me understand what it
+/orchestrate I inherited this repo. Help me understand what it
 does, and suggest improvements for modernization, optimization, tests,
 and security.
 ```
 
-This is the broadest diagnostic case, and it's the one most worth knowing about if you're adopting this template on an existing project: the [onboarding check](#onboarding-an-existing-codebase) has `codebase-cartographer` scan the codebase **once** and draft `CONTEXT.md` first (the "what does it do" part), then the diagnostic fans out to **three** specialists — `solutions-architect` (architecture/modernization/performance/app-security, reading that fresh `CONTEXT.md` as its starting map instead of re-exploring blind), `devops-secops-engineer` (dependency/infra security), and `product-qa-reviewer` (test coverage and quality) — and `orchestrator-architect` merges their findings into one organized report instead of handing you three disconnected ones. The codebase only gets scanned once, not once per agent that needs to understand it.
+This is the broadest diagnostic case, and it's the one most worth knowing about if you're adopting this template on an existing project: the [onboarding check](#onboarding-an-existing-codebase) has `codebase-cartographer` scan the codebase **once** and draft `CONTEXT.md` first (the "what does it do" part), then the diagnostic fans out to **three** specialists — `solutions-architect` (architecture/modernization/performance/app-security, reading that fresh `CONTEXT.md` as its starting map instead of re-exploring blind), `devops-secops-engineer` (dependency/infra security), and `product-qa-reviewer` (test coverage and quality) — and `/orchestrate` merges their findings into one organized report instead of handing you three disconnected ones. The codebase only gets scanned once, not once per agent that needs to understand it.
 
 ## 🧾 Task cards
 
-Borrowed from BMAD's self-contained stories: every task in `PLAN.md` is a **card** holding what its specialist needs — goal, requirement IDs and acceptance criteria, the architecture constraints and `CONTEXT.md` decisions that apply, likely files, what's out of scope, and the tests expected. The orchestrator always curated context for each specialist; the card makes that curation visible, so you can see exactly what each agent was given, and it lets a batched plan resume in a new session without rebuilding context. The full rule is in [`CLAUDE.md`](CLAUDE.md) §8. Four safeguards keep it honest:
+Borrowed from BMAD's self-contained stories: every task in `PLAN.md` is a **card** holding what its specialist needs — goal, requirement IDs and acceptance criteria, the architecture constraints and `CONTEXT.md` decisions that apply, likely files, what's out of scope, and the tests expected. The orchestration always curated context for each specialist; the card makes that curation visible, so you can see exactly what each agent was given, and it lets a batched plan resume in a new session without rebuilding context. The full rule is in [`CLAUDE.md`](CLAUDE.md) §8. Four safeguards keep it honest:
 
 - **Proportional:** full cards on analyzed work (path B, greenfield), minimal cards (goal, acceptance criterion, likely files) on path A.
 - **Cited, not just copied:** every excerpt names its source, and the source wins if they disagree.
@@ -400,7 +407,7 @@ These files carry the project's working memory, and they're deliberately not tre
 
 - **`PRODUCT_BRIEF.md`** (from the `/discovery` skill) and **`PRD.md`** (from `product-analyst`) are the product decisions, edited in place. The brief records only what you decided — anything unresolved stays an open question. The PRD's requirement IDs never get renumbered, and changes after your approval get a dated entry in its `## Changelog` section.
 
-- **`BACKLOG.md`** (from `product-analyst`) is persistent — `orchestrator-architect` marks a story `Done` directly once it's delivered, never deleted, so it always reflects the full history of what was planned and delivered.
+- **`BACKLOG.md`** (from `product-analyst`) is persistent — `/orchestrate` marks a story `Done` directly once it's delivered, never deleted, so it always reflects the full history of what was planned and delivered.
 - **`ARCHITECTURE_IMPACT.md`** (from `solutions-architect`) is **append-only** — every assessment or audit adds a new dated section (`## YYYY-MM-DD — <title>`) instead of overwriting the last one. This is your architecture decision log: read it to see why a structural call was made, not just what the current state is.
 - **`ARCHITECTURE.md`** (from `solutions-architect`) is the **living target design** — edited in place so it always shows the current intended architecture, while each change to it gets a dated entry in `ARCHITECTURE_IMPACT.md` explaining why. `CONTEXT.md` §2–3 describe what the code actually is; when the two diverge, `solutions-architect` flags it for you to decide which one is wrong.
-- **`PLAN.md`** (from `orchestrator-architect`) is a set of task cards (see below), and ephemeral by design — it's a checklist for the task at hand, and gets overwritten by the next request. Its reasoning isn't lost, though: commit it alongside the code diff it produced, and `git log`/`git blame` on `PLAN.md` gives you that history too, tied to the actual commit that resulted from it.
+- **`PLAN.md`** (from `/orchestrate`) is a set of task cards (see below), and ephemeral by design — it's a checklist for the task at hand, and gets overwritten by the next request. Its reasoning isn't lost, though: commit it alongside the code diff it produced, and `git log`/`git blame` on `PLAN.md` gives you that history too, tied to the actual commit that resulted from it.

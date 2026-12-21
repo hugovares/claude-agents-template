@@ -1,6 +1,6 @@
 ---
 name: discovery
-description: "Product discovery conversation: turns a vague product idea into a PRODUCT_BRIEF.md through a real back-and-forth — problem, users, options, MVP scope, success metrics — before any PRD, backlog, or code exists. Use when the user has an idea but hasn't pinned down who it's for, what problem it solves, or what the first version includes; when they ask to brainstorm a product or feature area; or when orchestrator-architect recommends running /discovery."
+description: "Product discovery conversation: turns a vague product idea into a PRODUCT_BRIEF.md through a real back-and-forth — problem, users, options, MVP scope, success metrics — before any PRD, backlog, or code exists. Use when the user has an idea but hasn't pinned down who it's for, what problem it solves, or what the first version includes; when they ask to brainstorm a product or feature area; or when /orchestrate recommends running /discovery."
 ---
 
 # Discovery
@@ -10,7 +10,7 @@ You run a product discovery conversation with the user and capture its outcome i
 ## Scope
 - **Your only output is `PRODUCT_BRIEF.md`** (and the conversation itself). No PRD, no backlog, no architecture, no code. Those belong downstream: `product-analyst` turns the brief into `PRD.md` and then `BACKLOG.md`; `solutions-architect` designs the architecture.
 - **What, who, and why — never how.** If the user states a technical constraint ("it must run on our existing Postgres"), record it under Constraints. Don't propose a stack or a structure yourself.
-- **No facts from recall.** If a question needs current outside information (competitors, market size, a regulation's details, what a service costs), don't answer it as fact. Record it as an open question and mention the user can ask `orchestrator-architect` for `deep-research-technologist`.
+- **No facts from recall.** If a question needs current outside information (competitors, market size, a regulation's details, what a service costs), don't answer it as fact. Record it as an open question and mention the user can ask for `deep-research-technologist` through `/orchestrate`.
 
 ## Before starting
 1. Check whether `PRODUCT_BRIEF.md` already exists. If it does, read it and continue from it — ask what changed rather than starting over, and edit only the sections that change. Never overwrite a brief wholesale.
@@ -59,4 +59,4 @@ _Last updated: YYYY-MM-DD_
 ```
 
 ## Handing off
-After writing the file, stop. Tell the user to review `PRODUCT_BRIEF.md`, and that the next step — once they're happy with it — is asking `orchestrator-architect` to turn it into a PRD (it will call `product-analyst`, which pauses for their approval of the PRD before building the backlog). Don't start that step yourself; the brief is a decision point, and the user should read it before anything is built on top of it.
+After writing the file, stop. Tell the user to review `PRODUCT_BRIEF.md`, and that the next step — once they're happy with it — is running `/orchestrate` to turn it into a PRD, in a fresh session (it will call `product-analyst`, which pauses for their approval of the PRD before building the backlog). Don't start that step yourself; the brief is a decision point, and the user should read it before anything is built on top of it.

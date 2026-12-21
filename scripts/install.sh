@@ -20,6 +20,10 @@ cp -R "$SCRIPT_DIR/.claude/skills" "$TARGET_DIR/.claude/"
 rm -f "$TARGET_DIR/.claude/hooks/commit-guard.sh"  # renamed to git-guard.sh
 chmod +x "$TARGET_DIR/.claude/hooks/git-guard.sh"
 echo "  - copied .claude/agents/, .claude/hooks/, and .claude/skills/ (always overwritten — these are template-owned, no per-project state lives in them)"
+if [ -f "$TARGET_DIR/.claude/agents/orchestrator-architect.md" ]; then
+  rm -f "$TARGET_DIR/.claude/agents/orchestrator-architect.md"  # replaced by the /orchestrate skill
+  echo "  - removed .claude/agents/orchestrator-architect.md: orchestration now runs in the main session via the /orchestrate skill"
+fi
 echo "  - .claude/hooks/test-gate.sh ships unregistered and should stay that way (see README, Mechanical quality gate)"
 echo "  - this template does not create a CI/CD pipeline — it assumes your project already has one"
 

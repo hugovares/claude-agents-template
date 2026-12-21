@@ -10,7 +10,7 @@ maxTurns: 20
 ---
 
 ## Responsibilities
-- **Existing-codebase onboarding:** If `orchestrator-architect` calls you because `CONTEXT.md` doesn't exist (or is still the unfilled template) in a repo that already has real code, scan the codebase and draft `CONTEXT.md` yourself — stack, folder/layer structure, dev/test/lint scripts you can find in `package.json`/`Makefile`/etc., **and §4** (describe the ID/soft-delete and file-storage conventions the code already follows — this is an observable fact, not a policy call). Leave `CONTEXT.md`'s business/product sections (§1) and the forward-looking standing decisions owned by other agents (§6, §7, §8 — things like "where should CI live," which the code can't answer) as placeholders.
+- **Existing-codebase onboarding:** If the `/orchestrate` session calls you because `CONTEXT.md` doesn't exist (or is still the unfilled template) in a repo that already has real code, scan the codebase and draft `CONTEXT.md` yourself — stack, folder/layer structure, dev/test/lint scripts you can find in `package.json`/`Makefile`/etc., **and §4** (describe the ID/soft-delete and file-storage conventions the code already follows — this is an observable fact, not a policy call). Leave `CONTEXT.md`'s business/product sections (§1) and the forward-looking standing decisions owned by other agents (§6, §7, §8 — things like "where should CI live," which the code can't answer) as placeholders.
 - **Diagramming:** On request, produce a diagram of the current system — modules/services, data stores, and external integrations — using Mermaid syntax so it renders natively wherever the docs are viewed.
 
 ## Rules

@@ -5,11 +5,14 @@
 #
 # Checks:
 #   1. Each agent file's frontmatter `name:` matches its filename.
-#   2. orchestrator-architect's Agent() allowlist matches the real set of
-#      agent files exactly (minus itself).
+#   2. Every agent declares `tools:` in its frontmatter and none of them
+#      includes `Agent` (or its older name `Task`): only the main session
+#      delegates, through the /orchestrate skill. An agent without `tools:`
+#      would inherit every tool, Agent included.
 #   3. No backtick-wrapped, agent-name-shaped token in the files that name
 #      agents (README.md, CLAUDE.md, SCENARIOS.md, .claude/agents/*.md,
-#      .claude/skills/*/SKILL.md) fails to resolve to a real agent file (a
+#      .claude/skills/*/SKILL.md, .claude/skills/*/reference/*.md) fails
+#      to resolve to a real agent file (a
 #      short, explicit exceptions list covers known non-agent tokens like
 #      `data-testid`). Other docs are not scanned: their kebab-case terms
 #      are not agent references.
@@ -27,8 +30,12 @@ set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 AGENTS_DIR=".claude/agents"
-ORCHESTRATOR="$AGENTS_DIR/orchestrator-architect.md"
 FAIL=0
+
+# Value of a frontmatter key (between the first two `---` lines), or empty.
+frontmatter_value() {
+  awk -v key="$2" '/^---[[:space:]]*$/{n++; if (n==2) exit; next} n==1 && index($0, key ":")==1 {sub("^" key ":[[:space:]]*", ""); print; exit}' "$1"
+}
 
 echo "== 1. Frontmatter name vs. filename =="
 for f in "$AGENTS_DIR"/*.md; do
@@ -42,25 +49,28 @@ done
 [ "$FAIL" = 0 ] && echo "OK"
 
 echo
-echo "== 2. orchestrator-architect's Agent() allowlist =="
+echo "== 2. No agent can delegate (no Agent tool) =="
 real_agents=$(ls "$AGENTS_DIR" | sed 's/\.md$//' | sort)
-expected=$(echo "$real_agents" | grep -v '^orchestrator-architect$')
-allowlist=$(grep '^tools:' "$ORCHESTRATOR" | grep -oE 'Agent\([^)]+\)' | sed 's/Agent(//;s/)//' | tr ',' '\n' | sed 's/^ *//;s/ *$//' | sort)
-
-if [ "$allowlist" != "$expected" ]; then
-  echo "MISMATCH between Agent() allowlist and real agent files:"
-  diff <(echo "$expected") <(echo "$allowlist")
-  FAIL=1
-else
-  echo "OK"
-fi
+TOOLS_FAIL=0
+for f in "$AGENTS_DIR"/*.md; do
+  tools=$(frontmatter_value "$f" tools)
+  if [ -z "$tools" ]; then
+    echo "MISSING: $f has no \`tools:\` in its frontmatter — without it the agent inherits every tool, Agent included."
+    TOOLS_FAIL=1
+  elif echo "$tools" | grep -qE '(^|[[:space:],])(Agent|Task)([[:space:],(]|$)'; then
+    echo "DELEGATES: $f lists the Agent tool in \`tools:\` — only the main session delegates (/orchestrate skill)."
+    TOOLS_FAIL=1
+  fi
+done
+[ "$TOOLS_FAIL" = 0 ] && echo "OK"
+[ "$TOOLS_FAIL" = 1 ] && FAIL=1
 
 echo
 echo "== 3. Stale agent-name references in docs =="
 # Kebab-case tokens that legitimately look like agent names but aren't.
 KNOWN_NON_AGENTS="claude-agents-template data-testid data-analytics-id"
 
-AGENT_DOCS=(README.md CLAUDE.md SCENARIOS.md "$AGENTS_DIR"/*.md .claude/skills/*/SKILL.md)
+AGENT_DOCS=(README.md CLAUDE.md SCENARIOS.md "$AGENTS_DIR"/*.md .claude/skills/*/SKILL.md .claude/skills/*/reference/*.md)
 mentioned=$(grep -ohE '`[a-z]+(-[a-z]+)+`' "${AGENT_DOCS[@]}" 2>/dev/null | tr -d '`' | sort -u)
 STALE=0
 for token in $mentioned; do

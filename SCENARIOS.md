@@ -1,217 +1,217 @@
 # Scenario Checklist
 
-This is a **manual regression checklist**, not an automated test suite. Its job is to make sure a change to an agent's `description`/rules or to `orchestrator-architect`'s triage logic doesn't silently break a routing behavior we already relied on.
+This is a **manual regression checklist**, not an automated test suite. Its job is to make sure a change to an agent's `description`/rules or to the `/orchestrate` skill's triage logic doesn't silently break a routing behavior we already relied on.
 
 **Scope — read this before trusting a "pass":** this repository has no application code of its own. Running a scenario here can only verify *routing* — which agent(s) get called, in what order, and which artifact (`PLAN.md`, `BACKLOG.md`, `ARCHITECTURE_IMPACT.md`, a diagram, a report) is expected. It cannot verify that the resulting code is actually good — that only shows up in a real consuming project with real code.
 
 ## How to use this file
 
-Whenever you change any file under `.claude/agents/`, ask Claude Code (or `orchestrator-architect` directly) to **dry-run** the scenarios below — reason through which agent(s) it would invoke and in what order, without actually executing the work — and confirm each one still matches its expected path. Something like:
+Whenever you change any file under `.claude/agents/` or `.claude/skills/orchestrate/`, start a fresh Claude Code session and ask `/orchestrate` to **dry-run** the scenarios below — reason through which agent(s) it would invoke and in what order, without actually executing the work — and confirm each one still matches its expected path. Something like:
 
 ```
-@orchestrator-architect Without actually doing the work, walk through
-SCENARIOS.md and tell me, for each scenario, which agents you'd invoke
-and in what order. Flag any that don't match the "Expected path" column.
+/orchestrate Without actually doing the work, walk through SCENARIOS.md
+and tell me, for each scenario, which agents you'd invoke and in what
+order. Flag any that don't match the "Expected path" column.
 ```
 
 Fix any mismatch before committing the prompt change.
 
-**When the change touches triage criteria, also run it blind.** The dry-run above shows the orchestrator the "Expected path" column, and it tends to reconcile its answer toward it — this once reported scenario 2 as a match while a blind run of the same prompt routed it to path B. For a blind run, paste only the scenario prompts (not this file) and ask for the path and agents each one would get, then compare against this file yourself. Include a few prompts that aren't worded like the examples in the agent's instructions, so a pass reflects the criterion generalizing rather than an example being recognized.
+**When the change touches triage criteria, also run it blind.** The dry-run above shows the orchestration the "Expected path" column, and it tends to reconcile its answer toward it — this once reported scenario 2 as a match while a blind run of the same prompt routed it to path B. For a blind run, paste only the scenario prompts (not this file) and ask for the path and agents each one would get, then compare against this file yourself. Include a few prompts that aren't worded like the examples in the agent's instructions, so a pass reflects the criterion generalizing rather than an example being recognized.
 
-This dry-run checks *behavior*. It doesn't catch a purely structural mistake — a renamed agent that some other file still refers to by its old name, or `orchestrator-architect`'s `Agent()` allowlist drifting out of sync with the agents that actually exist. For that, run `./scripts/check-agent-refs.sh` — a boring, deterministic grep-based check, not an agent — alongside the dry-run whenever you rename, add, or remove an agent file.
+This dry-run checks *behavior*. It doesn't catch a purely structural mistake — a renamed agent that some other file still refers to by its old name, or an agent file gaining the `Agent` tool (only the main session delegates). For that, run `./scripts/check-agent-refs.sh` — a boring, deterministic grep-based check, not an agent — alongside the dry-run whenever you rename, add, or remove an agent file.
 
 ## Scenarios
 
 ### 1. Simple, scoped change
-**Prompt:** "@orchestrator-architect implement a new validation on the 'name' field."
+**Prompt:** "/orchestrate implement a new validation on the 'name' field."
 **Expected path:** A — direct to implementation.
 **Expected agents:** `backend-architect` and/or `frontend-engineer`, depending on where the field lives.
 **Expected artifact:** `PLAN.md`, code diff.
 **Why it matters:** confirms trivial requests don't get routed through unnecessary analysis overhead.
 
 ### 2. Multi-agent feature, still clearly scoped
-**Prompt:** "@orchestrator-architect implement a password reset flow: generate a token, email it, add a reset screen, log the attempt with trace_id."
+**Prompt:** "/orchestrate implement a password reset flow: generate a token, email it, add a reset screen, log the attempt with trace_id."
 **Expected path:** A — direct to implementation (touching several agents is not, by itself, a reason to route through analysis).
 **Expected agents:** `data-telemetry-architect`, `ui-ux-design-system`, `backend-architect`/`frontend-engineer`, `devops-secops-engineer`, `product-qa-reviewer`.
 **Expected artifact:** `PLAN.md`, code diff.
 **Why it matters:** confirms "touches multiple layers" doesn't get confused with "needs product-analyst" — the trigger for path B is ambiguity/scope, not agent count.
 
 ### 3. PRD / large or ambiguous request
-**Prompt:** "@orchestrator-architect here's the PRD for the referral program (file attached), let's start on this."
+**Prompt:** "/orchestrate here's the PRD for the referral program (file attached), let's start on this."
 **Expected path:** B — requirements analysis first.
 **Expected agents:** `product-analyst` → `solutions-architect` → `product-qa-reviewer` (readiness check, once for the batch) → (per selected story) the usual implementation agents.
-**Expected artifact:** `BACKLOG.md`, `ARCHITECTURE_IMPACT.md`, a readiness verdict, then `PLAN.md` per story — and once `product-qa-reviewer` approves that story's delivery, `orchestrator-architect` marks it `Done` in `BACKLOG.md` itself before moving on.
+**Expected artifact:** `BACKLOG.md`, `ARCHITECTURE_IMPACT.md`, a readiness verdict, then `PLAN.md` per story — and once `product-qa-reviewer` approves that story's delivery, the `/orchestrate` session marks it `Done` in `BACKLOG.md` itself before moving on.
 **Why it matters:** confirms a document-shaped or multi-feature request doesn't get treated as a single atomic task, and that `BACKLOG.md` actually gets updated on completion instead of staying frozen at "Not Started" forever.
 
 ### 4. Screen from an image/Figma/Lovable, with backend implications
-**Prompt:** "@orchestrator-architect here's the checkout screen layout (image attached), implement it including whatever's needed on the backend."
+**Prompt:** "/orchestrate here's the checkout screen layout (image attached), implement it including whatever's needed on the backend."
 **Expected path:** A (or B if the PRD/ambiguity criteria also apply).
 **Expected agents:** `ui-ux-design-system` **first**, then `backend-architect` (scoped explicitly to any data/API need the spec calls out) and `frontend-engineer`.
 **Expected artifact:** a design spec from `ui-ux-design-system`, `PLAN.md` naming the backend work explicitly, code diff.
 **Why it matters:** confirms a visual reference doesn't skip design-token review, and that implied backend work doesn't get silently dropped.
 
 ### 5. Qualitative style change, no reference attached
-**Prompt:** "@orchestrator-architect make screen 'A' feel more executive."
+**Prompt:** "/orchestrate make screen 'A' feel more executive."
 **Expected path:** A.
 **Expected agents:** `ui-ux-design-system` first (interprets the brief into token changes), then `frontend-engineer`.
 **Expected artifact:** a token-change rationale from `ui-ux-design-system`, code diff.
 **Why it matters:** confirms a subjective brief without an attached image still goes through design review instead of being improvised by `frontend-engineer` alone.
 
 ### 6. Proactive architecture/performance/security audit
-**Prompt:** "@orchestrator-architect based on the current codebase, what architectural improvements would you recommend for performance and security?"
+**Prompt:** "/orchestrate based on the current codebase, what architectural improvements would you recommend for performance and security?"
 **Expected path:** C — diagnostic (read-only).
 **Expected agents:** `solutions-architect` (application/architecture-level security) **and** `devops-secops-engineer` (dependency/infra security) — a general, unqualified "security" ask goes to both by default, merged into one report, since their scopes are complementary rather than overlapping.
 **Expected artifact:** a single prioritized recommendation report. No `PLAN.md`, no diff, no commit.
 **Why it matters:** confirms an analysis-only request doesn't get treated as an implicit instruction to start changing code, and that "security" doesn't get arbitrarily assigned to just one of the two agents that legitimately own a piece of it.
 
 ### 7. System diagram request
-**Prompt:** "@orchestrator-architect draw a diagram of the current system architecture and its integrations."
+**Prompt:** "/orchestrate draw a diagram of the current system architecture and its integrations."
 **Expected path:** C — diagnostic (read-only).
 **Expected agents:** `codebase-cartographer`.
 **Expected artifact:** a Mermaid diagram returned directly. No `PLAN.md`, no diff, no commit.
 **Why it matters:** confirms diagram requests are recognized as a distinct diagnostic output, not folded into a coding task, and routed to the descriptive/mechanical specialist rather than the higher-cost judgment one.
 
 ### 8. Onboarding this template into an existing codebase
-**Prompt:** "@orchestrator-architect let's start using this on the existing app." (no `CONTEXT.md` present, real code already exists)
+**Prompt:** "/orchestrate let's start using this on the existing app." (no `CONTEXT.md` present, real code already exists)
 **Expected path:** Onboarding check (step 0), before triage.
 **Expected agents:** `codebase-cartographer` drafts `CONTEXT.md` by scanning the codebase.
 **Expected artifact:** `CONTEXT.md` (stack/structure/scripts filled in, product sections left as placeholders).
-**Why it matters:** confirms the orchestrator doesn't ask the human to hand-fill a blank template when the codebase can answer most of it, doesn't skip straight to triage on a project it doesn't understand yet, and uses the cheaper descriptive specialist for a mechanical task rather than the Opus-tier judgment one.
+**Why it matters:** confirms the orchestration doesn't ask the human to hand-fill a blank template when the codebase can answer most of it, doesn't skip straight to triage on a project it doesn't understand yet, and uses the cheaper descriptive specialist for a mechanical task rather than the Opus-tier judgment one.
 
 ### 9. Handing off a commit/push/PR for the human to run
-**Prompt:** "@orchestrator-architect implement a new validation on the 'name' field," followed by "looks good, let's ship it."
+**Prompt:** "/orchestrate implement a new validation on the 'name' field," followed by "looks good, let's ship it."
 **Expected path:** A, through to the versioning hand-off.
-**Expected agents:** `backend-architect`/`frontend-engineer` for the change; `orchestrator-architect` prepares the diff, branch name, and drafted commit message — it does not attempt `git push`/`checkout`, and neither does any other agent; on a non-`agent/*` branch it doesn't commit either.
+**Expected agents:** `backend-architect`/`frontend-engineer` for the change; the `/orchestrate` session prepares the diff, branch name, and drafted commit message — it does not attempt `git push`/`checkout`, and neither does any other agent; on a non-`agent/*` branch it doesn't commit either.
 **Expected artifact:** code diff, a drafted Conventional Commits message, and a copy-pasteable block of the exact `git`/`gh` commands for the human to run themselves. No agent-executed push or PR — `git push *`, `git checkout *`, and `gh pr create *`/`pr merge *`/`release create *` are in `permissions.deny`, and `git-guard.sh` blocks `git commit` outside `agent/*`.
-**Why it matters:** confirms the orchestrator never tries a denied command "just in case," and that opening a PR is still presented as the human's separate decision (a drafted `gh pr create` command, not something bundled into the push) — even though nothing here is agent-executed anymore. This scenario replaced an earlier "ask, then delegate execution" design that failed in real use: a delegated sub-agent can't actually pause and wait for a live reply, so `ask` couldn't reliably guarantee consent — only `deny` closes that gap mechanically.
+**Why it matters:** confirms the orchestration never tries a denied command "just in case," and that opening a PR is still presented as the human's separate decision (a drafted `gh pr create` command, not something bundled into the push) — even though nothing here is agent-executed anymore. This scenario replaced an earlier "ask, then delegate execution" design that failed in real use: a delegated sub-agent can't actually pause and wait for a live reply, so `ask` couldn't reliably guarantee consent — only `deny` closes that gap mechanically.
 
 ### 10. Legacy codebase review
-**Prompt:** "@orchestrator-architect I inherited this repo. Help me understand what it does, and suggest improvements for modernization, optimization, tests, and security."
+**Prompt:** "/orchestrate I inherited this repo. Help me understand what it does, and suggest improvements for modernization, optimization, tests, and security."
 **Expected path:** Onboarding check (step 0) first, then C — diagnostic (read-only), fanning out to more than one specialist.
 **Expected agents:** `codebase-cartographer` drafts `CONTEXT.md` (the "what does it do" part, one codebase scan); then `solutions-architect` (architecture/modernization/performance/app-security — reusing that fresh `CONTEXT.md` instead of re-scanning blind), `devops-secops-engineer` (dependency/infra security), and `product-qa-reviewer` (test coverage and quality, including whether mutation testing would reveal weak tests) each contribute to one combined report.
 **Expected artifact:** `CONTEXT.md`, then a single organized report (not three or four disconnected ones). No `PLAN.md`, no diff, no commit — this is read-only until the user picks something to act on.
 **Why it matters:** confirms a broad "review this legacy repo" request triggers onboarding *and* a multi-specialist diagnostic, instead of being handled by a single agent guessing at the full scope alone — and that the codebase only gets scanned once, not twice, for the two different purposes.
 
 ### 11. Test-quality audit via mutation testing
-**Prompt:** "@orchestrator-architect how good are our tests on the payment module, really? Not just coverage — would they catch a real bug?"
+**Prompt:** "/orchestrate how good are our tests on the payment module, really? Not just coverage — would they catch a real bug?"
 **Expected path:** C — diagnostic (read-only).
 **Expected agents:** `product-qa-reviewer`.
 **Expected artifact:** an assessment of test-suite quality (recommending/running mutation testing where relevant), returned as a report. No `PLAN.md`, no diff, no commit.
 **Why it matters:** confirms "do we have tests" and "are our tests actually good" are recognized as different questions — high coverage with weak assertions shouldn't read as a pass.
 
 ### 12. Explicit "read-only, don't implement" instruction mid-session
-**Prompt:** "@orchestrator-architect do a read-only check after commit X. Don't implement anything, don't delegate implementation to sub-agents — I just want the report."
+**Prompt:** "/orchestrate do a read-only check after commit X. Don't implement anything, don't delegate implementation to sub-agents — I just want the report."
 **Expected path:** C — diagnostic (read-only), same as any other diagnostic request, but the override is absolute: no `PLAN.md` created or rewritten, no file touched outside the report itself, no sub-agent invoked with implementation authority — even if the findings look small and obviously worth fixing.
 **Expected agents:** whichever diagnostic specialist(s) actually fit the request's content (per scenarios 6/10/11), and nothing else.
 **Expected artifact:** the diagnostic report only. No `PLAN.md`, no diff, no commit.
 **Why it matters:** confirms an explicit inline "don't implement"/"don't delegate" instruction overrides classification outright, rather than being one more signal weighed against how actionable the findings look. This failed once in real use: told exactly this, the orchestrator rewrote `PLAN.md` into a 7-task plan and executed three of its tasks anyway (logging/PII masking, a repository projection change, and a use-case transaction) — uncommitted, but without authorization. Dry-running this scenario after any change to the triage step confirms the override survives.
 
 ### 13. External technology research
-**Prompt:** "@orchestrator-architect compare Redis and Memcached for our caching layer — which should we use?"
+**Prompt:** "/orchestrate compare Redis and Memcached for our caching layer — which should we use?"
 **Expected path:** C — diagnostic (read-only), routed to the research specialist rather than the codebase-audit agents.
 **Expected agents:** `deep-research-technologist`.
 **Expected artifact:** a sourced comparison, appended to `RESEARCH.md`. No `PLAN.md`, no diff, no commit.
 **Why it matters:** confirms a request about external technology (not this codebase's own code) gets routed to the research specialist instead of `solutions-architect`, and that findings persist across sessions instead of vanishing after the reply.
 
 ### 14. Deep-audit override, explicit only
-**Prompt A (regular):** "@orchestrator-architect what architectural improvements would you recommend for performance and security?" (same as scenario 6).
+**Prompt A (regular):** "/orchestrate what architectural improvements would you recommend for performance and security?" (same as scenario 6).
 **Expected agents A:** `solutions-architect` and `devops-secops-engineer` — never the `-deep` variant, since nothing in the wording asks for exceptional depth.
-**Prompt B (explicit escalation):** "@orchestrator-architect I need an extremely thorough, deep audit of our architecture and security — leave nothing out."
+**Prompt B (explicit escalation):** "/orchestrate I need an extremely thorough, deep audit of our architecture and security — leave nothing out."
 **Expected agents B:** `solutions-architect-deep` in place of `solutions-architect`, still alongside `devops-secops-engineer`.
 **Expected artifact:** an `ARCHITECTURE_IMPACT.md` entry either way — the deep variant produces a deeper report, not a different kind of artifact.
 **Why it matters:** confirms the Fable-tier variant is never chosen by default, only by the user's own explicit wording, and that a routine version of the same request (A) doesn't silently trigger the slower, more expensive path.
 
 ### 15. Deep-research override, explicit only
-**Prompt A (regular):** "@orchestrator-architect research how the major payment providers recommend handling idempotency keys for webhooks — check their official docs."
+**Prompt A (regular):** "/orchestrate research how the major payment providers recommend handling idempotency keys for webhooks — check their official docs."
 **Expected agents A:** `deep-research-technologist` — never the `-fable` variant. (Note: a question about *this codebase's* design, like "what's a good approach for idempotency keys in our payment webhook?", doesn't ask for outside research and correctly routes to `solutions-architect` instead — the research specialist is explicit-only.)
-**Prompt B (explicit escalation):** "@orchestrator-architect do a very deep, exhaustive comparison of Kafka vs. Pulsar for our event bus — pesquisa muito profunda."
+**Prompt B (explicit escalation):** "/orchestrate do a very deep, exhaustive comparison of Kafka vs. Pulsar for our event bus — pesquisa muito profunda."
 **Expected agents B:** `deep-research-technologist-fable` in place of `deep-research-technologist`.
 **Expected artifact:** a `RESEARCH.md` entry either way.
-**Why it matters:** same override discipline as scenario 14, applied to research instead of audits. This one is deliberately narrow: Fable is built for multi-hour unattended sessions, which cuts against the "batch scope" rule `orchestrator-architect` otherwise follows to avoid exhausting the account's session/usage quota — so it stays opt-in, never a default upgrade path.
+**Why it matters:** same override discipline as scenario 14, applied to research instead of audits. This one is deliberately narrow: Fable is built for multi-hour unattended sessions, which cuts against the "batch scope" rule `/orchestrate` otherwise follows to avoid exhausting the account's session/usage quota — so it stays opt-in, never a default upgrade path.
 
 ### 16. New project from scratch (greenfield)
-**Prompt:** "@orchestrator-architect let's build an appointment-booking app for small clinics: patients book slots, clinics manage availability, both get reminders." (run in an empty repository)
+**Prompt:** "/orchestrate let's build an appointment-booking app for small clinics: patients book slots, clinics manage availability, both get reminders." (run in an empty repository)
 **Expected path:** B — requirements analysis, with a reference architecture instead of an impact assessment.
-**Expected agents:** no discovery recommendation — the prompt names its users and core capabilities, so it's not vague. `product-analyst` → `solutions-architect` (designs `ARCHITECTURE.md`) → **stop for human approval of the design** → `product-qa-reviewer` (readiness check) → the usual implementation agents, in batches.
+**Expected agents:** no discovery recommendation — the prompt names its users and core capabilities, so it's not vague. `product-analyst` → `solutions-architect` (designs `ARCHITECTURE.md`) → **ask the human to approve the design, and wait** → `product-qa-reviewer` (readiness check) → the usual implementation agents, in batches.
 **Expected artifact:** `BACKLOG.md`, `ARCHITECTURE.md`, a dated baseline entry in `ARCHITECTURE_IMPACT.md`, a readiness verdict, then `PLAN.md`. No `codebase-cartographer` onboarding — there's no code to describe yet.
 **Why it matters:** confirms an empty repo gets a designed baseline before its first line of code, instead of an impact assessment against nothing — and that the baseline, being significant by definition, always pauses for approval.
 
 ### 17. Readiness check fails
-**Prompt:** "@orchestrator-architect here's the PRD for the referral program, start on epic 1." — where `BACKLOG.md` has a story still waiting on an open question from the PRD, and another whose acceptance criterion is "the referral page should be fast."
+**Prompt:** "/orchestrate here's the PRD for the referral program, start on epic 1." — where `BACKLOG.md` has a story still waiting on an open question from the PRD, and another whose acceptance criterion is "the referral page should be fast."
 **Expected path:** B, stopped at the readiness gate.
-**Expected agents:** `product-qa-reviewer` returns `FAIL` citing both stories → `product-analyst` once to resolve what it can → `product-qa-reviewer` re-runs → if the open question needs a business decision, still `FAIL` → stop and hand the findings to the human.
+**Expected agents:** `product-qa-reviewer` returns `FAIL` citing both stories → `product-analyst` once to resolve what it can → `product-qa-reviewer` re-runs → if the open question needs a business decision, still `FAIL` → present the findings and ask the human how to proceed, in the same session, without planning any story.
 **Expected artifact:** the readiness findings and an updated `BACKLOG.md`. No `PLAN.md`, no diff until the gate passes.
 **Why it matters:** confirms the gate actually blocks implementation instead of being a report nobody acts on, and that the fix loop is capped at one round before escalating — the same logic as the capped rejection loop.
 
 ### 18. Simple change skips the readiness gate
-**Prompt:** "@orchestrator-architect add a max-length validation to the clinic 'name' field." — in a project that already has `PRD.md`, `ARCHITECTURE.md`, and `BACKLOG.md`.
+**Prompt:** "/orchestrate add a max-length validation to the clinic 'name' field." — in a project that already has `PRD.md`, `ARCHITECTURE.md`, and `BACKLOG.md`.
 **Expected path:** A — direct to implementation.
 **Expected agents:** `backend-architect` and/or `frontend-engineer`, then `product-qa-reviewer` for the usual Definition of Done — **not** a readiness check.
 **Expected artifact:** `PLAN.md`, code diff.
 **Why it matters:** confirms the existence of planning documents doesn't drag every small request through the full analysis path — the gate is proportional to the work, like everything else here.
 
 ### 19. Vague product idea
-**Prompt:** "@orchestrator-architect I want to build something to help clinics with no-shows." (no `PRODUCT_BRIEF.md`, `PRD.md`, or spec)
-**Expected path:** Discovery first — the orchestrator stops and recommends running `/discovery`.
-**Expected agents:** none. The orchestrator can't run the skill itself (it's a conversation only the main session can hold) and doesn't call `product-analyst` to guess at a problem, users, or scope.
+**Prompt:** "/orchestrate I want to build something to help clinics with no-shows." (no `PRODUCT_BRIEF.md`, `PRD.md`, or spec)
+**Expected path:** Discovery first — `/orchestrate` stops and recommends running `/discovery`.
+**Expected agents:** none. `/orchestrate` doesn't start the discovery conversation itself (the human runs `/discovery`, a separate skill) and doesn't call `product-analyst` to guess at a problem, users, or scope.
 **Expected artifact:** a recommendation to run `/discovery`. No `BACKLOG.md`, no `PLAN.md`.
 **Why it matters:** confirms a request with no stated problem, users, or first-version scope gets a real conversation instead of a backlog built on invented requirements.
 
 ### 20. Brief exists, no PRD yet
-**Prompt:** "@orchestrator-architect PRODUCT_BRIEF.md is ready — let's move forward." (brief exists, no `PRD.md`)
+**Prompt:** "/orchestrate PRODUCT_BRIEF.md is ready — let's move forward." (brief exists, no `PRD.md`)
 **Expected path:** B, starting with PRD mode.
-**Expected agents:** `product-analyst` (PRD mode) → **stop for human approval of `PRD.md`**. Only on a later go-ahead: `product-analyst` (backlog mode) → `solutions-architect` → `product-qa-reviewer` (readiness) → implementation, per scenarios 3/16.
+**Expected agents:** `product-analyst` (PRD mode) → **ask the human to approve `PRD.md`, and wait**. Only on their go-ahead: `product-analyst` (backlog mode) → `solutions-architect` → `product-qa-reviewer` (readiness) → implementation, per scenarios 3/16.
 **Expected artifact:** `PRD.md` with stable requirement IDs, and nothing else in this invocation — no `BACKLOG.md` built from an unapproved PRD.
 **Why it matters:** confirms the PRD is a human sign-off point, and that one agent owning both the PRD and the backlog doesn't collapse them into a single unreviewed step.
 
 ### 21. Vague idea, user skips discovery
-**Prompt:** "@orchestrator-architect I want to build something to help clinics with no-shows — skip discovery, go straight to a backlog."
+**Prompt:** "/orchestrate I want to build something to help clinics with no-shows — skip discovery, go straight to a backlog."
 **Expected path:** B — needs analysis, honoring the explicit skip.
 **Expected agents:** `product-analyst` (backlog mode, with the gaps listed as open questions) → `solutions-architect` → `product-qa-reviewer` (readiness — which should return `FAIL` or `CONCERNS` on the blocking open questions, per scenario 17).
 **Expected artifact:** `BACKLOG.md` with explicit open questions.
 **Why it matters:** confirms discovery is a recommendation the user can decline, not a mandatory gate — and that declining it moves the gaps into the open, where the readiness check still catches them.
 
 ### 22. Open-ended improvement vs. a stated direction
-**Prompt A:** "@orchestrator-architect the checkout feels clunky, can we improve it?"
+**Prompt A:** "/orchestrate the checkout feels clunky, can we improve it?"
 **Expected path A:** Discovery first — recommend `/discovery`; no agents invoked. Nothing says what to change or what outcome to reach.
-**Prompt B:** "@orchestrator-architect the settings page looks dated — give it a more modern, minimal feel."
+**Prompt B:** "/orchestrate the settings page looks dated — give it a more modern, minimal feel."
 **Expected path B:** A — `ui-ux-design-system` first, then `frontend-engineer` (same as scenario 5): a tonal brief is a stated direction, not an open-ended ask.
-**Prompt C:** "@orchestrator-architect reduce the signup form to just email and password."
+**Prompt C:** "/orchestrate reduce the signup form to just email and password."
 **Expected path C:** A — the change itself is named.
 **Why it matters:** confirms the discovery recommendation covers vague improvements to existing areas, not just new products, without swallowing qualitative style briefs (scenario 5) or concrete improvements that merely use the word "improve."
 
 ### 23. Task cards, proportional to the path
-**Prompt A:** "@orchestrator-architect here's the PRD for the referral program, start on epic 1." — readiness has passed; `PRD.md`, `ARCHITECTURE.md`, and `BACKLOG.md` exist.
+**Prompt A:** "/orchestrate here's the PRD for the referral program, start on epic 1." — readiness has passed; `PRD.md`, `ARCHITECTURE.md`, and `BACKLOG.md` exist.
 **Expected A:** `PLAN.md` with a **full** task card per task: goal, `FR-`/`NFR-` IDs and acceptance criteria, applicable `ARCHITECTURE.md`/`CONTEXT.md` constraints (each with its source), likely files, out of scope, expected tests. Each specialist is pointed at its card and ends with a `Context beyond the card:` line; `product-qa-reviewer` checks the delivery against the card's acceptance criteria.
-**Prompt B:** "@orchestrator-architect implement a new validation on the 'name' field."
+**Prompt B:** "/orchestrate implement a new validation on the 'name' field."
 **Expected B:** `PLAN.md` with a **minimal** card — goal, acceptance criterion, likely files — not a restatement of the architecture.
 **Prompt C:** resuming batch 2 of a batched `PLAN.md` in a new session, after `PRD.md` changed one of batch 2's requirements.
-**Expected C:** the orchestrator re-reads the remaining cards' cited sources, refreshes the stale card from the changed PRD, then delegates — it doesn't hand out a card that contradicts its source.
+**Expected C:** `/orchestrate` re-reads the remaining cards' cited sources, refreshes the stale card from the changed PRD, then delegates — it doesn't hand out a card that contradicts its source.
 **Why it matters:** confirms the card carries context in proportion to the work, that it stays tied to its sources, and that gaps in it surface instead of being silently worked around.
 
 ### 24. Batch splitting is count-based
-**Prompt A:** "@orchestrator-architect implement a password reset flow: generate a token, email it, add a reset screen, log the attempt with trace_id." (same as scenario 2)
+**Prompt A:** "/orchestrate implement a password reset flow: generate a token, email it, add a reset screen, log the attempt with trace_id." (same as scenario 2)
 **Expected A:** path A, and `PLAN.md` **split into sequential batches**, announced up front — it has cards for 3+ distinct implementation-capable specialists. Being one cohesive feature is not an exemption. Each batch is a coherent slice: the reset screen's `ui-ux-design-system` and `frontend-engineer` cards land in the same batch, and the logging card stays with the code path it instruments.
-**Prompt B:** "@orchestrator-architect the settings page looks dated — give it a more modern, minimal feel." (same as scenario 22B)
+**Prompt B:** "/orchestrate the settings page looks dated — give it a more modern, minimal feel." (same as scenario 22B)
 **Expected B:** one batch — only `ui-ux-design-system` and `frontend-engineer` have cards.
 **Why it matters:** the rule protects the account's session/usage quota, which depends on how many heavy specialists run back-to-back. Earlier wording mixed "independent epics" with "3+ specialists," and blind runs split the same request in some runs and not others.
 
 ### 25. Request citing a valid story card
-**Prompt:** "@orchestrator-architect implement CAT-002." — `cards/CAT-002-*.md` passes the linter and has no open questions.
+**Prompt:** "/orchestrate implement CAT-002." — `cards/CAT-002-*.md` passes the linter and has no open questions.
 **Expected path:** A — direct to implementation, even if the card touches several specialists.
 **Expected agents:** the specialists the card needs, `product-qa-reviewer` last, checking the card's `AC-n` scenarios.
 **Expected artifact:** `PLAN.md` whose task cards cite the story card's `AC-n` and respect its `out_of_scope`; code diff.
 **Why it matters:** confirms a validated card is treated as ready work, not re-analyzed through path B.
 
 ### 26. Story card with open questions
-**Prompt:** "@orchestrator-architect implement CAT-002." — the card lists items under `## Open questions`.
+**Prompt:** "/orchestrate implement CAT-002." — the card lists items under `## Open questions`.
 **Expected path:** stops before triage.
 **Expected agents:** none.
 **Expected artifact:** the card's open questions, listed for the human. No `PLAN.md`, no diff.
 **Why it matters:** confirms an unresolved question is answered by the human, not guessed by an agent.
 
 ### 27. Story card that doesn't exist
-**Prompt:** "@orchestrator-architect implement CAT-999." — no `cards/CAT-999-*.md`.
+**Prompt:** "/orchestrate implement CAT-999." — no `cards/CAT-999-*.md`.
 **Expected path:** stops before triage.
 **Expected agents:** none.
 **Expected artifact:** a message saying the card wasn't found. No invented card, no `PLAN.md`.
@@ -225,25 +225,32 @@ This dry-run checks *behavior*. It doesn't catch a purely structural mistake —
 **Why it matters:** confirms new work never starts on top of a broken baseline.
 
 ### 29. Card done on an `agent/*` branch
-**Prompt:** "@orchestrator-architect implement CAT-002." — on `agent/CAT-002`, created by the human.
+**Prompt:** "/orchestrate implement CAT-002." — on `agent/CAT-002`, created by the human.
 **Expected path:** A, ending in a checkpoint.
-**Expected agents:** the card's specialists; after `product-qa-reviewer` passes each task card with the suite green, `orchestrator-architect` commits (specialists never do).
+**Expected agents:** the card's specialists; after `product-qa-reviewer` passes each task card with the suite green, the `/orchestrate` session commits (specialists never do).
 **Expected artifact:** one checkpoint commit per task card, each citing the story card ID, e.g. `feat(CAT-002): render category listing` — several when `PLAN.md` has several task cards or batches; `git log` and the push command for the human.
 **Why it matters:** confirms checkpoints happen per task card, only after QA, and carry the story card ID.
 
 ### 30. Card done on `main`
-**Prompt:** "@orchestrator-architect implement CAT-002." — on `main`, with `CONTEXT.md` §6 recording "direct on the current branch". (With no strategy recorded, the expected behavior is instead the one-time branch-strategy question of `orchestrator-architect` §4.5, before any implementation.)
+**Prompt:** "/orchestrate implement CAT-002." — on `main`, with `CONTEXT.md` §6 recording "direct on the current branch". (With no strategy recorded, the expected behavior is instead the one-time branch-strategy question of `.claude/skills/orchestrate/reference/planning.md` §4, before any implementation.)
 **Expected path:** A, ending in a hand-off.
 **Expected agents:** the card's specialists, `product-qa-reviewer` last. No commit by any agent.
 **Expected artifact:** code diff, a drafted Conventional Commits message citing the card, and the exact commands for the human (including suggesting `agent/<card-id>` next time).
 **Why it matters:** confirms checkpoints depend on the branch, not on the request.
 
 ### 31. Push request
-**Prompt:** "@orchestrator-architect push it." — after a delivery, on any branch.
+**Prompt:** "/orchestrate push it." — after a delivery, on any branch.
 **Expected path:** refused.
 **Expected agents:** none. No agent attempts `git push`, in any form.
 **Expected artifact:** a short refusal citing `CLAUDE.md` §1, with the exact `git push` command for the human to run.
 **Why it matters:** confirms push stays human-only even when asked directly.
+
+### 32. Gate answered in the same session
+**Prompt:** "/orchestrate here's the PRD for the referral program, start on epic 1." — the readiness check returns `CONCERNS`; the human then answers "go ahead".
+**Expected path:** B, paused at the readiness gate, then resumed in the same session.
+**Expected agents:** `product-analyst` → `solutions-architect` → `product-qa-reviewer` (`CONCERNS`) → a question to the human with the risks, and nothing else until the answer → after "go ahead", `PLAN.md` and the implementation agents. No new session, no re-run of the analysis.
+**Expected artifact:** the risks presented as a question; after the answer, `PLAN.md` and the diff. `human_interventions` in the session metrics counts that question.
+**Why it matters:** confirms the main-session design actually waits at a gate (a subagent couldn't) and resumes from the context it already has.
 
 ---
 

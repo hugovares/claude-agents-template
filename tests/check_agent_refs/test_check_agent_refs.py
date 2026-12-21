@@ -42,10 +42,47 @@ def add_exception(repo: Path, entry: str) -> None:
     script.write_text(new_text)
 
 
+def set_tools(repo: Path, line: str | None) -> None:
+    agent = repo / AGENT_REL
+    text = agent.read_text()
+    assert re.search(r"^tools:", text, flags=re.M)
+    agent.write_text(re.sub(r"^tools:.*\n", "" if line is None else f"{line}\n", text, count=1, flags=re.M))
+
+
 def test_real_repo_passes():
     result = run_check(REPO_ROOT)
     assert result.returncode == 0, result.stdout + result.stderr
+    assert "== 2. No agent can delegate (no Agent tool) ==\nOK" in result.stdout
     assert "== 5. Agent model is a tier alias ==\nOK" in result.stdout
+
+
+@pytest.mark.parametrize("tools", ["tools: Read, Agent, Grep", "tools: Agent(frontend-engineer), Read",
+                                   "tools: Read, Task"])
+def test_agent_with_delegation_tool_fails(repo_copy, tools):
+    set_tools(repo_copy, tools)
+    result = run_check(repo_copy)
+    assert result.returncode == 1
+    assert f"DELEGATES: {AGENT_REL.as_posix()}" in result.stdout
+
+
+def test_agent_without_tools_fails(repo_copy):
+    set_tools(repo_copy, None)
+    result = run_check(repo_copy)
+    assert result.returncode == 1
+    assert f"MISSING: {AGENT_REL.as_posix()} has no `tools:`" in result.stdout
+
+
+def test_tool_names_containing_agent_are_not_flagged(repo_copy):
+    set_tools(repo_copy, "tools: Read, AgentNotes, Grep")
+    assert run_check(repo_copy).returncode == 0
+
+
+def test_stale_agent_name_in_skill_reference_file_is_caught(repo_copy):
+    ref = repo_copy / ".claude" / "skills" / "orchestrate" / "reference" / "triage.md"
+    ref.write_text(ref.read_text() + "\nAsk `removed-specialist` first.\n")
+    result = run_check(repo_copy)
+    assert result.returncode == 1
+    assert "REVIEW: `removed-specialist`" in result.stdout
 
 
 @pytest.mark.parametrize("alias", ["sonnet", "opus", "haiku", "fable", "inherit"])

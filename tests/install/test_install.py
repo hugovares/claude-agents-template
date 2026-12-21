@@ -57,6 +57,28 @@ def test_session_metrics_script_is_installed_executable(tmp_path):
     assert result.stdout.splitlines()[0].startswith("date,topic,card,")
 
 
+def test_old_orchestrator_agent_is_removed_and_orchestrate_skill_installed(tmp_path):
+    old_agent = tmp_path / ".claude" / "agents" / "orchestrator-architect.md"
+    old_agent.parent.mkdir(parents=True)
+    old_agent.write_text("---\nname: orchestrator-architect\n---\n")
+    result = install(tmp_path)
+    assert not old_agent.exists()
+    assert "removed .claude/agents/orchestrator-architect.md" in result.stdout
+    skill_src = REPO_ROOT / ".claude" / "skills" / "orchestrate"
+    skill_dst = tmp_path / ".claude" / "skills" / "orchestrate"
+    expected = sorted(p.relative_to(skill_src) for p in skill_src.rglob("*.md"))
+    assert expected and sorted(p.relative_to(skill_dst) for p in skill_dst.rglob("*.md")) == expected
+    for rel in expected:
+        assert (skill_dst / rel).read_text() == (skill_src / rel).read_text()
+    assert (tmp_path / ".claude" / "agents" / "backend-architect.md").exists()
+
+
+def test_fresh_install_does_not_mention_orchestrator_removal(tmp_path):
+    result = install(tmp_path)
+    assert "orchestrator-architect" not in result.stdout
+    assert not (tmp_path / ".claude" / "agents" / "orchestrator-architect.md").exists()
+
+
 def test_session_log_template_is_copied_once_and_never_overwritten(tmp_path):
     result = install(tmp_path)
     template = tmp_path / "SESSION_LOG.md.template"

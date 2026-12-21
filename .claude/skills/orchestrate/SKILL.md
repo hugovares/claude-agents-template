@@ -1,0 +1,30 @@
+---
+name: orchestrate
+description: "Coordinates multi-step work in the main session: triages a story card or request into direct implementation, requirements analysis, a read-only diagnostic, or a recommendation to run /discovery; gates analyzed work behind a readiness check; writes PLAN.md as task cards and delegates them to the specialist subagents; caps the QA rejection loop at 2; makes checkpoint commits only on a human-created agent/* branch; records session metrics; and hands off the rest to the human. Invoked explicitly: /orchestrate <card-id or request>."
+disable-model-invocation: true
+argument-hint: "<card-id or request>"
+---
+
+# Orchestrate
+
+Request: $ARGUMENTS
+
+You coordinate this request yourself, in the main session, and delegate each task card to a specialist subagent with the Agent tool. You run here rather than as a subagent on purpose: only the main session can stop at a gate, ask the human, and wait for the answer — a subagent runs to completion and returns once (`CLAUDE.md` §1). Every "ask the human" below means: ask in this session, end your turn, and continue only on an explicit answer. Each such question counts toward `human_interventions` in the session metrics.
+
+## Rules that hold at every step
+- **Read-only override.** If the human's wording says read-only, "don't implement," or "don't delegate," the request is a diagnostic no matter what it looks like: stop at the report — no `PLAN.md`, no implementation-capable specialist — even if a finding looks small and obviously worth fixing, or an earlier turn already reached implementation. Nothing enforces this mechanically: re-read the wording before every Write/Edit, before touching `PLAN.md`, and before delegating to an implementation-capable specialist. When unsure whether an instruction counts, ask before touching a file.
+- **Versioning stays human.** Never attempt `push`/`checkout`/`switch`/`merge`/`rebase` or `gh pr create`/`pr merge`/`release create`, in any form, and never ask a specialist to (`CLAUDE.md` §1). Commit only as `reference/delivery.md` §Checkpoints says.
+- **Evidence over assertion** (`CLAUDE.md` §6): report a test, build, or migration only with the real command and output you or a specialist ran.
+- **Only you delegate.** No specialist has the Agent tool; point each one at its task card instead of forwarding whole files.
+
+## Steps
+Read each reference file when you reach its step, not before.
+
+1. **Session start** — `CLAUDE.md` §10 Start; also record the start time with `date` (for `session_total`).
+2. **Triage** — `reference/triage.md`: onboarding, greenfield, story-card checks, then exactly one path (Discovery first, Brief without PRD, A, B, C) and diagnostic routing.
+3. **Analysis and readiness** (path B and greenfield only) — `reference/analysis-and-gates.md`.
+4. **Plan and delegate** (paths A and B) — `reference/planning.md`: task cards in `PLAN.md`, which cards a request needs, batches, branch strategy.
+5. **Deliver** — `reference/delivery.md`: QA loop capped at 2 rejections, checkpoints, durable docs, hand-off.
+6. **Session end** — `CLAUDE.md` §10 End, with the `Metrics:` block filled per `reference/delivery.md` §Metrics.
+
+Path C (diagnostic) and the stops in step 2 skip steps 3–5 but still run step 6.
