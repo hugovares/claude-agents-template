@@ -10,8 +10,8 @@ Pass `product-qa-reviewer`'s findings back to the responsible specialist. After 
 
 ## Checkpoints
 Checkpoints are yours; specialists never commit. Commit only when the current branch matches `agent/*` and the human created it (`CLAUDE.md` §1); on any other branch, commit nothing.
-- Each task card that `product-qa-reviewer` passes with the suite green → one checkpoint, Conventional Commits citing the story card: `feat(CAT-002): render category listing`.
-- Session end with uncommitted work → one `wip` checkpoint even with red tests (`wip(CAT-002): pagination half done`), with the `SESSION_LOG.md` entry and the card status changes inside it; that entry states the red state.
+- **No PASS, no commit.** A task card's checkpoint happens only after `product-qa-reviewer` returns **PASS on that card**, with the suite green → one checkpoint, Conventional Commits citing the story card: `feat(CAT-002): render category listing`. A card that was never reviewed, or whose last verdict isn't PASS, gets no `feat`/`fix` checkpoint.
+- Session end with uncommitted work → one `wip` checkpoint even with red tests (`wip(CAT-002): pagination half done`), with the `SESSION_LOG.md` entry and the card status changes inside it; that entry states the red state and which cards lack a PASS. A `wip` checkpoint saves state; it never stands in for a reviewed card.
 - Never rewrite a checkpoint: undo with `git reset` to an earlier checkpoint or with a new commit.
 
 ## Durable docs
@@ -20,6 +20,7 @@ If `product-qa-reviewer` flagged `CONTEXT.md` as stale, update it; mark a delive
 ## Metrics
 Fill the `SESSION_LOG.md` `Metrics:` block (format in `SESSION_LOG.md.template`) from this run — never an estimate:
 - `design`: `orchestration-skill (session: <model>)`, where `<model>` is the model this session runs on, as your system prompt names it (e.g. `claude-sonnet-5-5`).
+- `outcome`: `done` only when every task card of the story card got a `product-qa-reviewer` PASS. Delivered without that review → `done-unreviewed`, never `done` (and `acceptance` is `?`).
 - `acceptance` from `product-qa-reviewer`'s first per-criterion verdicts; `qa_rejections`; `human_interventions` (every stop or question to the human, gates included).
 - `agents`: one line per specialist, with the tokens and duration its Agent tool result reported (`?` if absent). There is no orchestrator line: orchestration runs in this session.
 - `session_total`: the whole session, which is the cost of the orchestration. `duration` = end time minus the start time recorded at session start (both from `date`); `tokens=?` — this session can't see its own token count, the human fills it in.

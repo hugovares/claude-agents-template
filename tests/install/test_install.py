@@ -1,3 +1,4 @@
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -79,12 +80,45 @@ def test_fresh_install_does_not_mention_orchestrator_removal(tmp_path):
     assert not (tmp_path / ".claude" / "agents" / "orchestrator-architect.md").exists()
 
 
-def test_session_log_template_is_copied_once_and_never_overwritten(tmp_path):
+def test_session_log_template_is_always_overwritten_but_the_log_is_not(tmp_path):
     result = install(tmp_path)
     template = tmp_path / "SESSION_LOG.md.template"
-    assert template.read_text() == (REPO_ROOT / "SESSION_LOG.md.template").read_text()
+    log = tmp_path / "SESSION_LOG.md"
+    expected = (REPO_ROOT / "SESSION_LOG.md.template").read_text()
+    assert template.read_text() == expected
     assert "copied SESSION_LOG.md.template" in result.stdout
-    template.write_text("project-owned\n")
+    template.write_text("old template\n")
+    log.write_text("# project log\n## 2026-12-20 10:00 — CAT-001\n")
     result = install(tmp_path)
-    assert template.read_text() == "project-owned\n"
-    assert "SESSION_LOG.md.template already exists" in result.stdout
+    assert template.read_text() == expected
+    assert "always overwritten" in result.stdout
+    assert log.read_text() == "# project log\n## 2026-12-20 10:00 — CAT-001\n"
+    assert "SESSION_LOG.md already exists" in result.stdout
+
+
+DELEGATION_COMMAND = '"$CLAUDE_PROJECT_DIR"/.claude/hooks/delegation-guard.sh'
+GIT_GUARD_COMMAND = '"$CLAUDE_PROJECT_DIR"/.claude/hooks/git-guard.sh'
+
+
+def pre_tool_use(target: Path) -> list[tuple[str, str]]:
+    settings = json.loads((target / ".claude" / "settings.json").read_text())
+    return [(g["matcher"], h["command"]) for g in settings["hooks"]["PreToolUse"] for h in g["hooks"]]
+
+
+def test_fresh_install_registers_delegation_guard_executable(tmp_path):
+    install(tmp_path)
+    assert ("Edit|Write|MultiEdit|NotebookEdit", DELEGATION_COMMAND) in pre_tool_use(tmp_path)
+    assert (tmp_path / ".claude" / "hooks" / "delegation-guard.sh").stat().st_mode & 0o111
+
+
+def test_existing_settings_gain_delegation_guard_once_and_keep_own_hooks(tmp_path):
+    (tmp_path / ".claude").mkdir()
+    own = {"matcher": "Write", "hooks": [{"type": "command", "command": "./format.sh"}]}
+    old = {"matcher": "Bash", "hooks": [{"type": "command", "command": GIT_GUARD_COMMAND}]}
+    (tmp_path / ".claude" / "settings.json").write_text(json.dumps({"hooks": {"PreToolUse": [own, old]}}))
+    install(tmp_path)
+    install(tmp_path)
+    hooks = pre_tool_use(tmp_path)
+    assert hooks.count(("Edit|Write|MultiEdit|NotebookEdit", DELEGATION_COMMAND)) == 1
+    assert [c for _, c in hooks].count(GIT_GUARD_COMMAND) == 1
+    assert ("Write", "./format.sh") in hooks

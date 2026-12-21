@@ -18,7 +18,7 @@ cp -R "$SCRIPT_DIR/.claude/agents" "$TARGET_DIR/.claude/"
 cp -R "$SCRIPT_DIR/.claude/hooks" "$TARGET_DIR/.claude/"
 cp -R "$SCRIPT_DIR/.claude/skills" "$TARGET_DIR/.claude/"
 rm -f "$TARGET_DIR/.claude/hooks/commit-guard.sh"  # renamed to git-guard.sh
-chmod +x "$TARGET_DIR/.claude/hooks/git-guard.sh"
+chmod +x "$TARGET_DIR/.claude/hooks/git-guard.sh" "$TARGET_DIR/.claude/hooks/delegation-guard.sh"
 echo "  - copied .claude/agents/, .claude/hooks/, and .claude/skills/ (always overwritten — these are template-owned, no per-project state lives in them)"
 if [ -f "$TARGET_DIR/.claude/agents/orchestrator-architect.md" ]; then
   rm -f "$TARGET_DIR/.claude/agents/orchestrator-architect.md"  # replaced by the /orchestrate skill
@@ -115,12 +115,8 @@ else
   echo "  - created empty cards/ (with .gitkeep) — one story card per file, see docs/story-card-contract.md"
 fi
 
-if [ -f "$TARGET_DIR/SESSION_LOG.md.template" ]; then
-  echo "  - SESSION_LOG.md.template already exists in $TARGET_DIR, leaving it untouched"
-else
-  cp "$SCRIPT_DIR/SESSION_LOG.md.template" "$TARGET_DIR/SESSION_LOG.md.template"
-  echo "  - copied SESSION_LOG.md.template (entry and Metrics format, see CLAUDE.md §10)"
-fi
+cp "$SCRIPT_DIR/SESSION_LOG.md.template" "$TARGET_DIR/SESSION_LOG.md.template"
+echo "  - copied SESSION_LOG.md.template (entry and Metrics format, see CLAUDE.md §10; always overwritten — template-owned, your SESSION_LOG.md is never touched)"
 
 if [ -f "$TARGET_DIR/SESSION_LOG.md" ]; then
   echo "  - SESSION_LOG.md already exists in $TARGET_DIR, leaving it untouched"

@@ -7,10 +7,13 @@ different designs can be compared. The `date` column keeps the heading's
 time as written: `YYYY-MM-DD HH:MM -03:00` (local time with UTC offset), or
 `YYYY-MM-DD HH:MM` in older entries. Values are printed as written: `human:`
 and `?` (not measured yet) stay literal; an entry without the block, or
-without a field, gets empty cells. No validation.
+without a field, gets empty cells. No validation, with one warning on stderr:
+an entry with `outcome: done` but no `acceptance` (empty or `?`) means no
+product-qa-reviewer verdict was recorded, so it should be `done-unreviewed`.
+The output itself is unchanged.
 
 Usage: session-metrics.py [SESSION_LOG] [--csv]   (default: SESSION_LOG.md)
-Exit code: 0, or 1 when the log file does not exist.
+Exit code: 0 (warnings included), or 1 when the log file does not exist.
 """
 from __future__ import annotations
 
@@ -88,6 +91,13 @@ def table(data: list[dict[str, str]]) -> str:
     return "\n".join(out) + "\n"
 
 
+def unreviewed_done_warnings(data: list[dict[str, str]]) -> list[str]:
+    """Entries marked `done` with no QA acceptance recorded: they should read `done-unreviewed`."""
+    return [f"warning: entry '{r['date'] or r['topic']}' has outcome: done but no acceptance "
+            f"(no product-qa-reviewer verdict recorded) — use outcome: done-unreviewed"
+            for r in data if r["outcome"] == "done" and r["acceptance"] in ("", "?")]
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Print the Metrics block of each SESSION_LOG.md entry.")
     parser.add_argument("log", nargs="?", default="SESSION_LOG.md", help="session log (default: SESSION_LOG.md)")
@@ -98,6 +108,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{path}: no such file", file=sys.stderr)
         return 1
     data = rows(path.read_text(encoding="utf-8"))
+    for warning in unreviewed_done_warnings(data):
+        print(warning, file=sys.stderr)
     if args.csv:
         writer = csv.DictWriter(sys.stdout, fieldnames=COLUMNS, lineterminator="\n")
         writer.writeheader()

@@ -104,6 +104,48 @@ def test_template_heading_uses_the_offset_format():
     assert "## YYYY-MM-DD HH:MM -03:00 — <card id or topic>" in TEMPLATE.read_text()
 
 
+UNREVIEWED_LOG = """## 2026-12-21 10:00 -03:00 — INFRA-001
+- Metrics:
+  - card: INFRA-001
+  - outcome: done-unreviewed
+  - acceptance: ?
+## 2026-12-21 11:00 -03:00 — INFRA-002
+- Metrics:
+  - card: INFRA-002
+  - outcome: done
+  - acceptance: ?
+## 2026-12-21 12:00 -03:00 — INFRA-003
+- Metrics:
+  - card: INFRA-003
+  - outcome: done
+  - acceptance: 3/3
+"""
+
+
+def test_done_unreviewed_is_kept_as_written(metrics):
+    assert metrics.rows(UNREVIEWED_LOG)[0]["outcome"] == "done-unreviewed"
+
+
+def test_done_without_acceptance_warns_and_output_is_unchanged(tmp_path):
+    log = tmp_path / "SESSION_LOG.md"
+    log.write_text(UNREVIEWED_LOG)
+    result = cli(log, "--csv")
+    assert result.returncode == 0
+    warnings = result.stderr.splitlines()
+    assert warnings == ["warning: entry '2026-12-21 11:00 -03:00' has outcome: done but no acceptance "
+                        "(no product-qa-reviewer verdict recorded) — use outcome: done-unreviewed"]
+    outcomes = [r["outcome"] for r in csv.DictReader(io.StringIO(result.stdout))]
+    assert outcomes == ["done-unreviewed", "done", "done"]
+
+
+def test_fixture_log_has_no_unreviewed_done_warning():
+    assert cli(LOG, "--csv").stderr == ""
+
+
+def test_template_documents_done_unreviewed():
+    assert "`done-unreviewed`" in TEMPLATE.read_text()
+
+
 def test_heading_without_date_keeps_text_as_topic(metrics):
     assert metrics.rows("## Free topic\n")[0] == {"date": "", "topic": "Free topic",
                                                      **{f: "" for f in COLUMNS[2:]}}

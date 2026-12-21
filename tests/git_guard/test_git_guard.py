@@ -335,7 +335,8 @@ def test_install_twice_replaces_commit_guard_with_git_guard(tmp_path):
         subprocess.run(["bash", str(INSTALL), str(tmp_path)], check=True, capture_output=True)
     text = (tmp_path / ".claude" / "settings.json").read_text(encoding="utf-8")
     commands = [h["command"] for g in json.loads(text)["hooks"]["PreToolUse"] for h in g["hooks"]]
-    assert commands == ["./format.sh", GUARD_COMMAND]
+    assert commands == ["./format.sh", GUARD_COMMAND,
+                        '"$CLAUDE_PROJECT_DIR"/.claude/hooks/delegation-guard.sh']
     assert "commit-guard" not in text
     assert not (hooks_dir / "commit-guard.sh").exists()
 
