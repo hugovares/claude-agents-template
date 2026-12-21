@@ -25,9 +25,9 @@ Entry format — the heading time is local, with its UTC offset, taken from
   - human_interventions: 2
   - post_delivery_fixes: human:
   - agents:
-    - backend-architect: tokens=48210 duration=6m12s
-    - product-qa-reviewer: tokens=? duration=?
-  - session_total: tokens=? duration=31m40s
+    - backend-architect: tokens=1284310 (in=96 cc=88412 cr=1179544 out=16258) duration=6m12s
+    - product-qa-reviewer: tokens=402715 (in=41 cc=51230 cr=344876 out=6568) duration=3m05s
+  - session_total: tokens=9871204 (in=388 cc=412907 cr=9381655 out=76254) duration=31m40s
 ```
 
 Metrics — same fields in every entry, so runs of the same card compare
@@ -47,14 +47,31 @@ Metrics — same fields in every entry, so runs of the same card compare
   `qa_rejections`, `human_interventions` (stops or questions to the human,
   gates included), `post_delivery_fixes` (fixes the human asked for after
   delivery; may be filled in later): counts.
-- `agents`: one line per specialist subagent used, with the tokens and
-  duration its Agent tool result reported. Orchestration runs in the main
-  session, so it has no line here: its cost is `session_total`, the whole
-  session (duration from `date` at start and end; tokens from the human).
+- `agents`: one line per specialist type used (its runs summed), with its
+  tokens and the duration its Agent tool result reported. Orchestration runs
+  in the main session, so it has no line here. `session_total`: the whole
+  session — the main session plus every subagent; duration from `date` at
+  start and end.
+- `tokens=`: always `tokens=<total> (in=<n> cc=<n> cr=<n> out=<n>)`, printed
+  by `python3 scripts/session-tokens.py --log` from the session's transcripts
+  (`~/.claude/projects/<project>/<session-id>.jsonl` and its
+  `subagents/agent-*.jsonl`), never typed by hand or estimated.
+  `in` = input, `cc` = cache creation, `cr` = cache read, `out` = output,
+  summed over the distinct API calls; total = in + cc + cr + out, everything
+  the API processed. Why total plus parts: the total is the one number that
+  compares across sessions with no price table, but cache reads usually
+  dominate it and cost about a tenth of input, while output costs the most —
+  so two equal totals can mean very different costs. Compare totals only
+  next to their parts. Calls made after the script runs (writing this entry,
+  the `wip` commit) are not counted.
+  Not comparable: the token count an Agent tool result reports is the
+  subagent's last context size, not what it consumed — don't put it here.
+  Entries before this format (`tokens=<n>` alone, or `tokens=?`) are kept as
+  written; don't compare them with the new totals.
 - Older entries with `design: orchestrator-subagent` come from the previous
   design, where orchestration was a subagent with its own `agents` line.
 - Never estimate a number. A whole field you can't measure is `human:`; a
-  value inside `agents` or `session_total` you can't measure is `?`. The
-  human fills both in later, from the agent map.
+  value inside `agents` or `session_total` you can't measure (e.g. the
+  script found no transcript) is `?`. The human fills both in later.
 
 <!-- New entries go below this line. -->

@@ -146,6 +146,38 @@ def test_template_documents_done_unreviewed():
     assert "`done-unreviewed`" in TEMPLATE.read_text()
 
 
+TOKENS_LOG = """## 2026-12-21 14:00 -03:00 — CAT-002
+- Metrics:
+  - card: CAT-002
+  - agents:
+    - backend-architect: tokens=1284310 (in=96 cc=88412 cr=1179544 out=16258) duration=6m12s
+    - product-qa-reviewer: tokens=402715 (in=41 cc=51230 cr=344876 out=6568) duration=3m05s
+  - session_total: tokens=9871204 (in=388 cc=412907 cr=9381655 out=76254) duration=31m40s
+## 2026-12-20 14:00 -03:00 — CAT-001
+- Metrics:
+  - card: CAT-001
+  - agents:
+    - backend-architect: tokens=48210 duration=6m12s
+  - session_total: tokens=? duration=31m40s
+"""
+
+
+def test_tokens_with_parts_and_old_format_are_both_kept_whole(metrics):
+    new, old = metrics.rows(TOKENS_LOG)
+    assert new["session_total"] == "tokens=9871204 (in=388 cc=412907 cr=9381655 out=76254) duration=31m40s"
+    assert new["agents"] == ("backend-architect tokens=1284310 (in=96 cc=88412 cr=1179544 out=16258) duration=6m12s; "
+                             "product-qa-reviewer tokens=402715 (in=41 cc=51230 cr=344876 out=6568) duration=3m05s")
+    assert old["session_total"] == "tokens=? duration=31m40s"
+    assert old["agents"] == "backend-architect tokens=48210 duration=6m12s"
+
+
+def test_template_example_parses_with_token_parts(metrics):
+    text = TEMPLATE.read_text()
+    example = text[text.index("```markdown") + len("```markdown"):text.index("```", text.index("```markdown") + 3)]
+    row = metrics.rows(example)[0]
+    assert row["session_total"].startswith("tokens=9871204 (in=388 cc=412907 cr=9381655 out=76254)")
+
+
 PENDING_LOG = """## 2026-12-21 13:00 -03:00 — INFRA-003
 - Metrics:
   - card: INFRA-003

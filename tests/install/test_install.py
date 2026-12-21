@@ -65,6 +65,16 @@ def test_qa_checkout_script_is_installed_executable(tmp_path):
     assert script.stat().st_mode & 0o111
 
 
+def test_session_tokens_script_is_installed_executable_and_runs(tmp_path):
+    install(tmp_path)
+    script = tmp_path / "scripts" / "session-tokens.py"
+    assert script.read_text() == (REPO_ROOT / "scripts" / "session-tokens.py").read_text()
+    assert script.stat().st_mode & 0o111
+    result = subprocess.run([sys.executable, str(script), "--help"], capture_output=True, text=True)
+    assert result.returncode == 0
+    assert "--session" in result.stdout
+
+
 def test_old_orchestrator_agent_is_removed_and_orchestrate_skill_installed(tmp_path):
     old_agent = tmp_path / ".claude" / "agents" / "orchestrator-architect.md"
     old_agent.parent.mkdir(parents=True)

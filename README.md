@@ -229,6 +229,7 @@ claude-agents-template/
 │   ├── cards-status.py                  # Card status board
 │   ├── session-metrics.py               # SESSION_LOG.md Metrics as a table or CSV
 │   ├── qa-checkout.sh                   # Clean checkout (git archive + uncommitted work) where QA runs the gates
+│   ├── session-tokens.py                # Measured tokens of a session and its subagents, from the transcripts
 │   └── cardlib.py                       # Shared card parsing
 ├── tests/                               # pytest suite for the scripts and git-guard
 ├── CLAUDE.md                            # Global engineering rules and guardrails
