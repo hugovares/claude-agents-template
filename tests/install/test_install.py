@@ -139,3 +139,27 @@ def test_existing_settings_gain_delegation_guard_once_and_keep_own_hooks(tmp_pat
     assert hooks.count(("Edit|Write|MultiEdit|NotebookEdit", DELEGATION_COMMAND)) == 1
     assert [c for _, c in hooks].count(GIT_GUARD_COMMAND) == 1
     assert ("Write", "./format.sh") in hooks
+
+
+CARD_BRANCH_COMMAND = '"$CLAUDE_PROJECT_DIR"/.claude/hooks/card-branch-guard.sh'
+
+
+def user_prompt_submit(target: Path) -> list[str]:
+    settings = json.loads((target / ".claude" / "settings.json").read_text())
+    return [h["command"] for g in settings["hooks"]["UserPromptSubmit"] for h in g["hooks"]]
+
+
+def test_fresh_install_registers_card_branch_guard_executable(tmp_path):
+    install(tmp_path)
+    assert user_prompt_submit(tmp_path) == [CARD_BRANCH_COMMAND]
+    assert (tmp_path / ".claude" / "hooks" / "card-branch-guard.sh").stat().st_mode & 0o111
+
+
+def test_existing_settings_gain_card_branch_guard_once_and_keep_own_prompt_hooks(tmp_path):
+    (tmp_path / ".claude").mkdir()
+    own = {"hooks": [{"type": "command", "command": "./prompt-lint.sh"}]}
+    (tmp_path / ".claude" / "settings.json").write_text(json.dumps({"hooks": {"UserPromptSubmit": [own]}}))
+    install(tmp_path)
+    install(tmp_path)
+    assert user_prompt_submit(tmp_path) == ["./prompt-lint.sh", CARD_BRANCH_COMMAND]
+    assert [c for _, c in pre_tool_use(tmp_path)].count(DELEGATION_COMMAND) == 1

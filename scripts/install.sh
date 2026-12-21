@@ -18,7 +18,7 @@ cp -R "$SCRIPT_DIR/.claude/agents" "$TARGET_DIR/.claude/"
 cp -R "$SCRIPT_DIR/.claude/hooks" "$TARGET_DIR/.claude/"
 cp -R "$SCRIPT_DIR/.claude/skills" "$TARGET_DIR/.claude/"
 rm -f "$TARGET_DIR/.claude/hooks/commit-guard.sh"  # renamed to git-guard.sh
-chmod +x "$TARGET_DIR/.claude/hooks/git-guard.sh" "$TARGET_DIR/.claude/hooks/delegation-guard.sh"
+chmod +x "$TARGET_DIR/.claude/hooks/git-guard.sh" "$TARGET_DIR/.claude/hooks/delegation-guard.sh" "$TARGET_DIR/.claude/hooks/card-branch-guard.sh"
 echo "  - copied .claude/agents/, .claude/hooks/, and .claude/skills/ (always overwritten — these are template-owned, no per-project state lives in them)"
 if [ -f "$TARGET_DIR/.claude/agents/orchestrator-architect.md" ]; then
   rm -f "$TARGET_DIR/.claude/agents/orchestrator-architect.md"  # replaced by the /orchestrate skill
