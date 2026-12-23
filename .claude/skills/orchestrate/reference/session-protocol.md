@@ -2,7 +2,7 @@
 
 ## One card per fresh session
 Each `/orchestrate` run works on **one story card (or one request) in a fresh Claude Code session** (`CLAUDE.md` §10). Inherited context skews both the cost metrics and the decisions. If this session already worked on another card or request — earlier turns, a previous `/orchestrate` run — don't start: tell the human to open a new session and run `/orchestrate <card-id>` there. Resuming the same card in a new session is fine; that's what `SESSION_LOG.md` is for.
-Card work runs on `agent/<card-id>`: `card-branch-guard.sh` (UserPromptSubmit) blocks `/orchestrate <card-id>` on any other branch before this skill loads, and shows the human the git commands to create it.
+Card work runs on `agent/<card-id>`: `card-branch-guard.sh` (UserPromptSubmit) blocks `/orchestrate <card-id>` on any other branch before this skill loads, and shows the human the git commands to create it. On that branch the same hook also refuses a card that is missing, `done`/`blocked`, has open questions or unfinished dependencies, or whose last `SESSION_LOG.md` entry is `blocked-*` with no later commit on the card (scripts/card_readiness.py). The checks below still run: the hook is a convenience for the human, it fails open when it cannot run.
 
 ## Timestamps
 Get every time from `date`, never from an estimate. Local time with its UTC offset:

@@ -56,7 +56,11 @@ Metrics — same fields in every entry, so runs of the same card compare
   `<synthetic>` skipped, several joined with `+` in order of first use
   (a `/model` switch), `?` when none is found.
   `outcome`: `done` | `done-unreviewed` | `pending-platform-proof` |
-  `in_progress` | `blocked` — `done` only when every task card got a
+  `in_progress` | `blocked` | `blocked-<reason>` (e.g. `blocked-on-human-decision`:
+  the session stopped on a decision only the human can make; put the pending question
+  in `Blocked:`. `card-branch-guard.sh` refuses a new `/orchestrate <card>` until a commit
+  after the one that added this entry touches the card file, so answer in the card and
+  commit it) — `done` only when every task card got a
   `product-qa-reviewer` PASS; delivered without that review is
   `done-unreviewed`, never `done` (`session-metrics.py` warns on a `done`
   with no `acceptance`); a criterion awaiting proof on the real platform

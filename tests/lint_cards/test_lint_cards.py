@@ -152,3 +152,28 @@ def test_cli_exit_codes_and_output_format():
 
     missing = cli("does-not-exist")
     assert missing.returncode == 2
+
+
+J_FIXTURE = FIXTURES / "invalid" / "j" / "MKT-111-open-question.md"
+
+
+@pytest.mark.parametrize("question,is_open", [
+    ("- Which e-mail provider?", True),        # plain bullet
+    ("Which e-mail provider?", True),          # not even a bullet
+    ("<!-- none -->", True),                   # strict: no comment exception
+    ("- [x] Which e-mail provider? Mailgun.", False),
+    ("- [X] Which e-mail provider? Mailgun.", False),
+])
+def test_rule_j_open_question_forms(linter, tmp_path, question, is_open):
+    card = tmp_path / J_FIXTURE.name
+    card.write_text(J_FIXTURE.read_text().replace("- [ ] Which e-mail provider?", question))
+    assert [p.rule for p in run(linter, card)] == (["j/open-questions"] if is_open else [])
+
+
+def test_missing_yaml_prints_a_one_line_hint_not_a_traceback():
+    code = ('import sys, runpy; sys.modules["yaml"] = None; sys.argv = [sys.argv[1]]; '
+            'runpy.run_path(sys.argv[0], run_name="__main__")')
+    result = subprocess.run([sys.executable, "-c", code, str(LINTER_PATH)], capture_output=True, text=True)
+    assert result.returncode == 1
+    assert result.stderr.strip() == "lint-cards.py: missing module 'yaml': run with .venv/bin/python"
+    assert "Traceback" not in result.stderr

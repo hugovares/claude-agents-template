@@ -29,7 +29,10 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # also when loaded via importlib
-import cardlib  # noqa: E402
+try:
+    import cardlib  # noqa: E402
+except ImportError as exc:  # yaml lives only in the project venv (CONTEXT.md §5)
+    sys.exit(f"session-metrics.py: missing module '{exc.name}': run with .venv/bin/python")
 
 FIELDS = ["card", "design", "outcome", "acceptance", "qa_rejections", "human_interventions",
           "post_delivery_fixes", "agents", "session_total"]

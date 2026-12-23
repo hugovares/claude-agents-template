@@ -12,7 +12,7 @@ from pathlib import Path
 
 import yaml
 
-OPEN_QUESTION_RE = re.compile(r"^\s*-\s\[ \]")
+CHECKED_ITEM_RE = re.compile(r"^-\s\[[xX]\]")
 
 
 def split_frontmatter(text: str) -> tuple[str | None, str]:
@@ -81,9 +81,15 @@ class Card:
         return list(deps) if isinstance(deps, list) else []
 
     def open_questions(self) -> list[str]:
-        """Unchecked `- [ ]` items under `## Open questions`."""
-        return [line.strip() for line in sections(self.body).get("Open questions", [])
-                if OPEN_QUESTION_RE.match(line)]
+        """Open lines under `## Open questions`, stripped.
+
+        Strict rule (docs/story-card-contract.md §3): every non-empty line that is not a
+        checked `- [x]` / `- [X]` item is open. No exceptions: an HTML comment or a
+        placeholder counts, and so does a continuation line under a checked item, so write
+        each checked item on one line.
+        """
+        stripped = (line.strip() for line in sections(self.body).get("Open questions", []))
+        return [line for line in stripped if line and not CHECKED_ITEM_RE.match(line)]
 
 
 def parse_card(path: Path) -> Card:
@@ -125,3 +131,36 @@ def index_by_id(cards: list[Card]) -> dict[str, Card]:
 def dependency_states(card: Card, by_id: dict[str, Card]) -> list[tuple[str, str | None]]:
     """(dependency id, its status) per depends_on entry; status is None if the id is unknown."""
     return [(dep, by_id[dep].status if dep in by_id else None) for dep in card.depends_on]
+
+
+def read_cards(directory: Path, required_fields: tuple[str, ...] = ("id", "status", "release")
+               ) -> tuple[list[Card], list[str]]:
+    """Return (readable cards, 'path: unreadable: reason' lines) for every card under directory."""
+    cards, unreadable = [], []
+    for path in collect_files([str(directory)]):
+        card = parse_card(path)
+        reason = card.parse_error
+        if not reason:
+            missing = [f for f in required_fields if not isinstance(card.frontmatter.get(f), str)]
+            reason = f"missing or non-string field(s): {', '.join(missing)}" if missing else None
+        if reason:
+            unreadable.append(f"{path}: unreadable: {reason.splitlines()[0]}")
+        else:
+            cards.append(card)
+    return cards, unreadable
+
+
+def not_ready_reasons(card: Card, by_id: dict[str, Card]) -> list[str]:
+    """Why a card cannot start now; empty means ready (for a todo card). Contract §8."""
+    reasons = []
+    if card.status == "blocked":
+        reasons.append("status is blocked (reason in SESSION_LOG.md)")
+    for dep, dep_status in dependency_states(card, by_id):
+        if dep_status is None:
+            reasons.append(f"dependency {dep} does not exist")
+        elif dep_status != "done":
+            reasons.append(f"dependency {dep} is {dep_status}")
+    questions = len(card.open_questions())
+    if questions:
+        reasons.append(f"{questions} open question{'s' if questions > 1 else ''}")
+    return reasons

@@ -19,10 +19,12 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from jsonschema import Draft202012Validator
-
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # also when loaded via importlib
-import cardlib  # noqa: E402
+try:
+    from jsonschema import Draft202012Validator
+    import cardlib  # noqa: E402
+except ImportError as exc:  # yaml and jsonschema live only in the project venv (CONTEXT.md §5)
+    sys.exit(f"lint-cards.py: missing module '{exc.name}': run with .venv/bin/python")
 from cardlib import collect_files, heading_order, sections  # noqa: E402,F401  (collect_files: public API)
 
 REPO_ROOT = Path(__file__).resolve().parent.parent

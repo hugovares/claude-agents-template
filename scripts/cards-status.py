@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Story card board: cards by release and status, then what is ready to start.
 
-A card is ready to start when its status is todo, it has no unchecked `- [ ]`
-open questions, and every depends_on card is done (docs/story-card-contract.md
-§8). Status comes only from each card's frontmatter. This script reads cards;
+A card is ready to start when its status is todo, it has no open question
+(any non-empty line under `## Open questions` that is not a checked `- [x]`
+item) and every depends_on card is done (docs/story-card-contract.md §8).
+Needs the project venv: run with .venv/bin/python. Status comes only from each card's frontmatter. This script reads cards;
 it does not validate them — run lint-cards.py for that.
 
 Usage: cards-status.py [DIRECTORY]   (default: cards/)
@@ -16,44 +17,18 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # also when loaded via importlib
-import cardlib  # noqa: E402
+try:
+    import cardlib  # noqa: E402
+except ImportError as exc:  # yaml lives only in the project venv (CONTEXT.md §5)
+    sys.exit(f"cards-status.py: missing module '{exc.name}': run with .venv/bin/python")
 
 # Contract §6 and §2 orders.
 RELEASES = ["R0", "R1", "R2", "R3", "R4", "R5"]
 STATUSES = ["todo", "in_progress", "done", "blocked"]
-REQUIRED_FIELDS = ("id", "status", "release")
 
 
-def read_cards(directory: Path) -> tuple[list[cardlib.Card], list[str]]:
-    """Return (readable cards, 'path: unreadable: reason' lines)."""
-    cards, unreadable = [], []
-    for path in cardlib.collect_files([str(directory)]):
-        card = cardlib.parse_card(path)
-        reason = card.parse_error
-        if not reason:
-            missing = [f for f in REQUIRED_FIELDS if not isinstance(card.frontmatter.get(f), str)]
-            reason = f"missing or non-string field(s): {', '.join(missing)}" if missing else None
-        if reason:
-            unreadable.append(f"{path}: unreadable: {reason.splitlines()[0]}")
-        else:
-            cards.append(card)
-    return cards, unreadable
-
-
-def not_ready_reasons(card: cardlib.Card, by_id: dict[str, cardlib.Card]) -> list[str]:
-    """Why a card cannot start now; empty means ready (for a todo card)."""
-    reasons = []
-    if card.status == "blocked":
-        reasons.append("status is blocked (reason in SESSION_LOG.md)")
-    for dep, dep_status in cardlib.dependency_states(card, by_id):
-        if dep_status is None:
-            reasons.append(f"dependency {dep} does not exist")
-        elif dep_status != "done":
-            reasons.append(f"dependency {dep} is {dep_status}")
-    questions = len(card.open_questions())
-    if questions:
-        reasons.append(f"{questions} open question{'s' if questions > 1 else ''}")
-    return reasons
+read_cards = cardlib.read_cards
+not_ready_reasons = cardlib.not_ready_reasons
 
 
 def sort_key(value: str, order: list[str]) -> tuple[int, str]:

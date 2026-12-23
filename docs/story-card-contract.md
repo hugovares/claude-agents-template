@@ -49,7 +49,7 @@ A card that fails validation never reaches an implementation agent.
      Then <observable outcome>
    ```
 3. `## Notes` — optional hints, links, decisions already taken.
-4. `## Open questions` — **required, may be empty**; must be empty before the card can move to `in_progress`.
+4. `## Open questions` — **required, may be empty**; must be empty before the card can move to `in_progress`. Strict rule, used by `lint-cards.py`, `cards-status.py` and `card-branch-guard.sh`: every non-empty line under it that is not a checked item (`- [x]` or `- [X]`) is open. A plain bullet, a sentence, an HTML comment or a placeholder counts, and so does a continuation line under a checked item, so write each checked item on one line.
 
 ### Acceptance criteria rules
 

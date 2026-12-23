@@ -60,6 +60,8 @@ def test_board_groups_by_release_then_status(board):
         "CART-205  Card waiting on an in-progress dependency",
         "CART-206  Card depending on a missing card",
         "CART-207  Card with an open question",
+        "CART-209  Card with a plain-bullet open question",
+        "CART-210  Card whose question is checked",
         "in_progress",
         "CART-204  Card in progress",
         "R3",
@@ -69,7 +71,7 @@ def test_board_groups_by_release_then_status(board):
 
 
 def test_ready_needs_todo_no_open_questions_and_done_deps(board):
-    assert list(by_id(section(board.stdout, "Ready to start"))) == ["CART-201", "CART-203"]
+    assert list(by_id(section(board.stdout, "Ready to start"))) == ["CART-201", "CART-203", "CART-210"]
 
 
 def test_not_ready_names_the_reason_and_the_id(board):
@@ -77,6 +79,7 @@ def test_not_ready_names_the_reason_and_the_id(board):
         "CART-205": "dependency CART-204 is in_progress",
         "CART-206": "dependency CART-299 does not exist",
         "CART-207": "1 open question",
+        "CART-209": "1 open question",
         "CART-208": "status is blocked (reason in SESSION_LOG.md)",
     }
 
@@ -140,3 +143,13 @@ def test_not_ready_reasons_are_combined(status):
     chk = next(c for c in cards if c.id == "CHK-003")
     assert status.not_ready_reasons(chk, cardlib.index_by_id(cards)) == [
         "dependency CHK-001 does not exist", "dependency CHK-002 does not exist", "1 open question"]
+
+
+def test_missing_yaml_prints_a_one_line_hint_not_a_traceback():
+    code = ('import sys, runpy; sys.modules["yaml"] = None; sys.argv = [sys.argv[1]]; '
+            'runpy.run_path(sys.argv[0], run_name="__main__")')
+    result = subprocess.run([sys.executable, "-c", code, str(SCRIPT)], capture_output=True, text=True,
+                            cwd=REPO_ROOT)
+    assert result.returncode == 1
+    assert result.stderr.strip() == "cards-status.py: missing module 'yaml': run with .venv/bin/python"
+    assert "Traceback" not in result.stderr and result.stdout == ""

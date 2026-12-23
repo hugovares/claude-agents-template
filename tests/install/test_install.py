@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -153,6 +154,29 @@ def test_fresh_install_registers_card_branch_guard_executable(tmp_path):
     install(tmp_path)
     assert user_prompt_submit(tmp_path) == [CARD_BRANCH_COMMAND]
     assert (tmp_path / ".claude" / "hooks" / "card-branch-guard.sh").stat().st_mode & 0o111
+
+
+def test_card_readiness_script_is_installed_and_the_installed_hook_imports_it(tmp_path):
+    target = tmp_path / "proj"
+    target.mkdir()
+    subprocess.run(["git", "init", "-q", "-b", "agent/CAT-002", str(target)], check=True)
+    install(target)
+    readiness = target / "scripts" / "card_readiness.py"
+    assert readiness.read_text() == (REPO_ROOT / "scripts" / "card_readiness.py").read_text()
+    # a project venv whose python is the one running these tests (it has yaml)
+    python = target / ".venv" / "bin" / "python"
+    python.parent.mkdir(parents=True)
+    python.write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@"\n')
+    python.chmod(0o755)
+    (target / "cards" / "CAT-002-x.md").write_text(
+        "---\nid: CAT-002\nstatus: todo\nrelease: R1\n---\n\n## Open questions\n- Which provider?\n")
+    payload = json.dumps({"prompt": "/orchestrate CAT-002", "cwd": str(target)})
+    env = {**os.environ, "CLAUDE_PROJECT_DIR": str(target)}
+    result = subprocess.run([str(target / ".claude" / "hooks" / "card-branch-guard.sh")], input=payload,
+                            capture_output=True, text=True, cwd=target, env=env)
+    # the import worked: the readiness check ran and blocked on the open question, no systemMessage
+    assert result.returncode == 2, (result.stdout, result.stderr)
+    assert "    - Which provider?" in result.stderr and result.stdout == ""
 
 
 def test_existing_settings_gain_card_branch_guard_once_and_keep_own_prompt_hooks(tmp_path):

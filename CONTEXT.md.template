@@ -34,7 +34,7 @@ src/
 - **Run Linter:** `npm run lint`
 
 ### Required local tools
-> Checked at the start of every `/orchestrate` session (`.claude/skills/orchestrate/reference/session-protocol.md` §Start). A missing tool stops the session with a question to the human; the agents never install anything. One row per tool; the check command must exit 0 when the tool is usable.
+> Checked at the start of every `/orchestrate` session (`.claude/skills/orchestrate/reference/session-protocol.md` §Start). A missing tool stops the session with a question to the human; the agents never install anything. One row per tool; the check command must exit 0 when the tool is usable. Python tooling (`scripts/lint-cards.py`, `scripts/cards-status.py`, the card readiness check of `card-branch-guard.sh`) needs `yaml`, which exists only in the project venv: run it with `.venv/bin/python` (`pip install -r requirements-dev.txt` inside it).
 
 | Tool | Check command |
 | --- | --- |

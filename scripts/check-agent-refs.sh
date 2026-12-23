@@ -68,7 +68,7 @@ done
 echo
 echo "== 3. Stale agent-name references in docs =="
 # Kebab-case tokens that legitimately look like agent names but aren't.
-KNOWN_NON_AGENTS="claude-agents-template data-testid data-analytics-id done-unreviewed pending-platform-proof"
+KNOWN_NON_AGENTS="claude-agents-template data-testid data-analytics-id done-unreviewed pending-platform-proof blocked-on-human-decision"
 
 AGENT_DOCS=(README.md CLAUDE.md SCENARIOS.md "$AGENTS_DIR"/*.md .claude/skills/*/SKILL.md .claude/skills/*/reference/*.md)
 mentioned=$(grep -ohE '`[a-z]+(-[a-z]+)+`' "${AGENT_DOCS[@]}" 2>/dev/null | tr -d '`' | sort -u)
