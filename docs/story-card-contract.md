@@ -133,6 +133,16 @@ The `code-reviewer` gate (`.claude/skills/orchestrate/reference/delivery.md` §C
 - **Calibration by sample:** the human reads 1 in 5 PRs in full regardless of depth and compares it with the review. A defect the review missed is recorded in that entry's `review_escaped` (`SESSION_LOG.md`); a pattern of misses changes the rubric in `.claude/agents/code-reviewer.md`, not the sampling.
 - Ready is not approval: merging waits for that reading.
 
+### 9.1 Review inbox and triage
+
+Review findings that don't trigger rework must not get lost. `REVIEW_INBOX.md` (project root, from `REVIEW_INBOX.md.template`) collects them; its line format is documented once, in that file's header, and its item lines are written only by `scripts/review-inbox.py`.
+- **What enters:** the local `code-reviewer`'s MINOR and DOUBT (after any verdict: the session pipes the final block in — delivery.md §Code review step 6) and every finding of the optional CI reviewer, captured at the start of the next session (`capture-ci`, session-protocol.md §Start). A local BLOCKER or MAJOR never enters: it goes back for rework.
+- **CI comment contract** (the script parses it; a CI reviewer prompt must emit it): the comment's first line is `CI review:`, the second `FINDINGS: blocker=<n> major=<n> minor=<n> doubt=<n>`, then one line per finding, in the code-reviewer's format: `- [SEVERITY] <file:line> — <problem> — <why> — <fix>` (`— owner: <agent>` optional). Other lines are ignored with a warning count.
+- **Agents capture, the human decides.** Only the human turns an item into a card; no agent triages, promotes or discards. The CI pipeline never writes the inbox (it stays read-only): capture runs locally.
+- **Dedup:** the same file and the same normalized problem (the text before the first ` — `; why and fix aren't compared) as an open item adds no line; the item is marked `repeated` with the new card and PR or commit. A repeated item is the signal that a lint rule or a test is worth adding. Deterministic dedup only catches the same problem worded the same way; the human spots paraphrased repeats during triage and merges them.
+- **Cadence:** triage at the end of each release, or earlier when `scripts/review-inbox.py status` (also the last lines of `scripts/cards-status.py`) says `triage due`: more than 10 open items, or any repeated item. Budget about 1 tech-debt card per 4–5 product cards. Every item ends in exactly one outcome, recorded with `scripts/review-inbox.py triage RI-NNN`: `--promoted <CARD-ID>`, `--discarded <reason>` or `--merged RI-NNN` (a duplicate of another item).
+- **Promotion:** the human may ask `product-analyst` to draft the card from the item; the human reviews, lints and commits it like any card.
+
 ## 10. Definition of Done (applies to every card)
 
 - Acceptance tests generated from the card's scenarios, written **before**
@@ -140,5 +150,5 @@ The `code-reviewer` gate (`.claude/skills/orchestrate/reference/delivery.md` §C
 - All gates green: typecheck, lint, unit + acceptance tests.
 - `critical: true` → mutation score ≥ 70% on the touched domain module.
 - Listed `analytics_events` emitted and covered by a test.
-- Code review: `APPROVED`, `SKIPPED` (docs-only diff), or round 2 ended with no BLOCKER or MAJOR open; MINOR and DOUBT findings listed in the PR.
+- Code review: `APPROVED`, `SKIPPED` (docs-only diff), or round 2 ended with no BLOCKER or MAJOR open; MINOR and DOUBT findings listed in the PR and captured in `REVIEW_INBOX.md` (§9.1).
 - Card `status` updated in its frontmatter; `SESSION_LOG.md` entry added; checkpoint commit on the agent work branch.

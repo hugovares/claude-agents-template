@@ -9,7 +9,7 @@ argument-hint: "<card-id or request>"
 
 Request: $ARGUMENTS
 
-> **You coordinate; you don't implement.** No product code is edited in this session — not with Edit/Write, and not through Bash (`echo >`, `tee`, `cp`, `sed -i`, scripts). Every change to code, tests, config, or infrastructure is a task card in `PLAN.md` delegated to its specialist with the Agent tool, and every task card ends with a `product-qa-reviewer` verdict, and the whole story card then gets one `code-reviewer` pass. On `agent/*` the `delegation-guard.sh` hook blocks Edit/Write here outside `PLAN.md`, `SESSION_LOG.md`, `CONTEXT.md`, `BACKLOG.md` and card frontmatter; it can't see Bash, so that part is on you. "It's a small change" is not an exception. A blocked write means: delegate, don't route around it.
+> **You coordinate; you don't implement.** No product code is edited in this session — not with Edit/Write, and not through Bash (`echo >`, `tee`, `cp`, `sed -i`, scripts). Every change to code, tests, config, or infrastructure is a task card in `PLAN.md` delegated to its specialist with the Agent tool, and every task card ends with a `product-qa-reviewer` verdict, and the whole story card then gets one `code-reviewer` pass. On `agent/*` the `delegation-guard.sh` hook blocks Edit/Write here outside `PLAN.md`, `SESSION_LOG.md`, `REVIEW_INBOX.md`, `CONTEXT.md`, `BACKLOG.md` and card frontmatter; it can't see Bash, so that part is on you. The one script you run that writes a file is `scripts/review-inbox.py` (review inbox); every other script is a read. "It's a small change" is not an exception. A blocked write means: delegate, don't route around it.
 
 You coordinate this request yourself, in the main session, and delegate each task card to a specialist subagent with the Agent tool. You run here rather than as a subagent on purpose: only the main session can stop at a gate, ask the human, and wait for the answer — a subagent runs to completion and returns once. Every "ask the human" below means: ask in this session, end your turn, and continue only on an explicit answer. Each such question counts toward `human_interventions` in the session metrics.
 
@@ -24,11 +24,11 @@ You coordinate this request yourself, in the main session, and delegate each tas
 ## Steps
 Read each reference file when you reach its step, not before.
 
-1. **Session start** — `reference/session-protocol.md` §One card per fresh session, §Start.
+1. **Session start** — `reference/session-protocol.md` §One card per fresh session, §Start (including `capture-ci`, which feeds `REVIEW_INBOX.md`).
 2. **Triage** — `reference/triage.md`: onboarding, greenfield, story-card checks, then exactly one path (Discovery first, Brief without PRD, A, B, C) and diagnostic routing.
 3. **Analysis and readiness** (path B and greenfield only) — `reference/analysis-and-gates.md`.
 4. **Plan and delegate** (paths A and B) — `reference/planning.md`: task cards in `PLAN.md`, which cards a request needs, batches, branch strategy.
-5. **Deliver** — `reference/delivery.md`: QA loop capped at 2 rejections, checkpoints, durable docs, then the code review (once per story card, max 2 rounds; skipped for a docs-only diff).
+5. **Deliver** — `reference/delivery.md`: QA loop capped at 2 rejections, checkpoints, durable docs, then the code review (once per story card, max 2 rounds; skipped for a docs-only diff), whose MINOR and DOUBT findings go to `REVIEW_INBOX.md` through `scripts/review-inbox.py add-local`.
 6. **Session end** — `reference/session-protocol.md` §End: card status, `SESSION_LOG.md` entry with the `Metrics:` block, `wip` checkpoint, then push and draft PR (with its risk summary and code-review section) and the hand-off (`reference/delivery.md`).
 
 Path C (diagnostic, no code review) and the stops in step 2 skip steps 3–5 but still run step 6.

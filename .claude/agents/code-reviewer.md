@@ -24,14 +24,14 @@ Every finding carries evidence: `file:line`, the problem, why it matters, a sugg
 - **MINOR** — naming, style, cosmetics.
 - **DOUBT** — something that needs human judgement (a product or architecture trade-off with no clear right answer). State both sides. A DOUBT never triggers rework.
 
-BLOCKER and MAJOR go back for rework automatically; MINOR and DOUBT go to the PR. Don't inflate: a style preference is MINOR, never MAJOR. Don't pad: no finding for code you did not read.
+BLOCKER and MAJOR go back for rework automatically; MINOR and DOUBT go to the PR and to `REVIEW_INBOX.md` (the session pipes your block to `scripts/review-inbox.py`, which reads the `- [MINOR]` and `- [DOUBT]` lines, so keep the fixed format exactly). Don't inflate: a style preference is MINOR, never MAJOR. Don't pad: no finding for code you did not read.
 
 ## Rounds
 - **Round 1:** the whole card diff.
 - **Round 2:** the diff since round 1 (`git diff <round-1-sha>..HEAD`). First check, one by one, that every round-1 BLOCKER and MAJOR is resolved — say which are not. You may raise **new** findings only on code changed since round 1; anything else you notice in code already reviewed is not reported.
 
 ## Skip
-If every file in the diff is under `cards/` or `docs/` (ignoring `PLAN.md`, `SESSION_LOG.md`, `CONTEXT.md` and `BACKLOG.md`, which are session bookkeeping), return `REVIEW: SKIPPED (docs-only diff)` with zero counts, and nothing else.
+If every file in the diff is under `cards/` or `docs/` (ignoring `PLAN.md`, `SESSION_LOG.md`, `REVIEW_INBOX.md`, `CONTEXT.md` and `BACKLOG.md`, which are session bookkeeping), return `REVIEW: SKIPPED (docs-only diff)` with zero counts, and nothing else.
 
 ## Output (fixed format, parsed by the `/orchestrate` session)
 Return exactly this block and nothing before it; a short free-text note may follow after a blank line.

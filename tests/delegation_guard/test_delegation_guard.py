@@ -93,14 +93,14 @@ def test_main_branch_is_unchanged(tmp_path):
 
 # ---------- allowlist ----------
 
-@pytest.mark.parametrize("rel", ["PLAN.md", "SESSION_LOG.md", "CONTEXT.md", "BACKLOG.md"])
+@pytest.mark.parametrize("rel", ["PLAN.md", "SESSION_LOG.md", "REVIEW_INBOX.md", "CONTEXT.md", "BACKLOG.md"])
 def test_root_coordination_files_are_allowed(agent_repo, rel):
     assert_allowed(write(agent_repo, rel))
     assert_allowed(run(agent_repo, "MultiEdit", {"file_path": str(agent_repo / rel), "edits": []}))
 
 
 @pytest.mark.parametrize("rel", ["docs/PLAN.md", "src/CONTEXT.md", "plan.md", "README.md",
-                                 "SESSION_LOG.md.template", ".claude/settings.json", "tests/test_x.py"])
+                                 "SESSION_LOG.md.template", "REVIEW_INBOX.md.template", "docs/REVIEW_INBOX.md", ".claude/settings.json", "tests/test_x.py"])
 def test_everything_else_in_the_repo_is_blocked(agent_repo, rel):
     assert_blocked(write(agent_repo, rel), rel)
 

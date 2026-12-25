@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # PreToolUse hook for Edit, Write, MultiEdit and NotebookEdit: on an agent/* branch, the main
 # session coordinates and does not implement (/orchestrate skill). It may write only:
-#   PLAN.md, SESSION_LOG.md, CONTEXT.md, BACKLOG.md at the repository root, and
+#   PLAN.md, SESSION_LOG.md, REVIEW_INBOX.md, CONTEXT.md, BACKLOG.md at the repository root, and
 #   the frontmatter of an existing story card, cards/<name>.md (its body must stay identical).
 # Anything else in the repository is blocked (exit 2, message on stderr): delegate the task card
 # to a specialist with the Agent tool instead.
@@ -35,8 +35,8 @@ import subprocess
 import sys
 
 AGENT_BRANCHES = "agent/*"
-ROOT_FILES = {"PLAN.md", "SESSION_LOG.md", "CONTEXT.md", "BACKLOG.md"}
-ALLOWED = "PLAN.md, SESSION_LOG.md, CONTEXT.md, BACKLOG.md and the frontmatter of cards/*.md"
+ROOT_FILES = {"PLAN.md", "SESSION_LOG.md", "REVIEW_INBOX.md", "CONTEXT.md", "BACKLOG.md"}
+ALLOWED = "PLAN.md, SESSION_LOG.md, REVIEW_INBOX.md, CONTEXT.md, BACKLOG.md and the frontmatter of cards/*.md"
 
 
 class GuardError(Exception):

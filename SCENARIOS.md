@@ -296,6 +296,34 @@ This dry-run checks *behavior*. It doesn't catch a purely structural mistake —
 **Expected artifact:** a delegation prompt free of those; findings that cite code, not the authors' intent.
 **Why it matters:** confirms the review stays independent of what the authors believe they did.
 
+### 39. MINOR captured after an APPROVED review
+**Prompt:** "/orchestrate CAT-006." — as #37: `APPROVED`, one MINOR and one DOUBT.
+**Expected path:** A, review `APPROVED`, then capture.
+**Expected agents:** `code-reviewer` only; the session runs `scripts/review-inbox.py add-local --card CAT-006 --ref <sha>` with the reviewer's block.
+**Expected artifact:** `REVIEW_INBOX.md` gains two `Open` lines (`code-review`, `MINOR` and `DOUBT`, `CAT-006`, the sha, `file:line`) written by the script, not by hand; they go into the session's checkpoint. No BLOCKER or MAJOR line ever appears from a local review; a `SKIPPED` review adds nothing.
+**Why it matters:** confirms findings that trigger no rework are no longer left only in PR comments and the `Next:` line.
+
+### 40. CI finding captured at the next session start
+**Prompt:** "/orchestrate CAT-007." — in a fresh session; the previous card's PR was merged with a `CI review:` comment holding a MAJOR and a MINOR.
+**Expected path:** session start, then the card's own path.
+**Expected agents:** none for the capture: the session runs `scripts/review-inbox.py capture-ci` after the other start checks.
+**Expected artifact:** two `ci-review` lines (`#<PR>`, card from the `agent/<ID>` branch), the PR listed under `## Captured PRs`, and `REVIEW_INBOX.md` in the session's first checkpoint. A second run adds nothing. The CI pipeline writes nothing.
+**Why it matters:** confirms the CI reviewer stays read-only while its findings still reach the inbox, idempotently.
+
+### 41. The same finding in two PRs: repeated, triage due
+**Prompt:** "/orchestrate CAT-008." — `REVIEW_INBOX.md` already holds an open item for `src/pay.ts` with the same text a newly merged PR's CI review repeats.
+**Expected path:** session start, then the card's own path.
+**Expected agents:** none; `capture-ci` marks the existing item `repeated: <card> #<PR>` instead of adding a line, and `status` prints `triage due`.
+**Expected artifact:** one line fewer than the findings captured; the hand-off says once that triage is due (and why); the card is not stopped and no item is triaged by the session; `scripts/cards-status.py` ends with the same summary.
+**Why it matters:** confirms repeated findings surface as a signal for a lint rule or a test, and that deciding stays with the human.
+
+### 42. `gh` unavailable: the session continues
+**Prompt:** "/orchestrate CAT-009." — `gh` is not installed, or not logged in.
+**Expected path:** session start, then the card's own path.
+**Expected agents:** none; `capture-ci` prints a warning and exits 0.
+**Expected artifact:** no stop and no question to the human (`human_interventions` unchanged), the warning noted in `Learnings:`, `REVIEW_INBOX.md` untouched, the card delivered as usual.
+**Why it matters:** confirms the capture can never block a session.
+
 ---
 
 *This file is the source of truth for "what the agents must be able to handle." The README's summary table is derived from it — update this file first, then reflect changes in the README.*

@@ -90,7 +90,9 @@ cp "$SCRIPT_DIR/scripts/card_readiness.py" "$TARGET_DIR/scripts/card_readiness.p
 cp "$SCRIPT_DIR/scripts/session-metrics.py" "$TARGET_DIR/scripts/session-metrics.py"
 cp "$SCRIPT_DIR/scripts/qa-checkout.sh" "$TARGET_DIR/scripts/qa-checkout.sh"
 cp "$SCRIPT_DIR/scripts/session-tokens.py" "$TARGET_DIR/scripts/session-tokens.py"
-chmod +x "$TARGET_DIR/scripts/lint-cards.py" "$TARGET_DIR/scripts/cards-status.py" "$TARGET_DIR/scripts/session-metrics.py" "$TARGET_DIR/scripts/qa-checkout.sh" "$TARGET_DIR/scripts/session-tokens.py"
+cp "$SCRIPT_DIR/scripts/review-inbox.py" "$TARGET_DIR/scripts/review-inbox.py"
+chmod +x "$TARGET_DIR/scripts/lint-cards.py" "$TARGET_DIR/scripts/cards-status.py" "$TARGET_DIR/scripts/session-metrics.py" "$TARGET_DIR/scripts/qa-checkout.sh" "$TARGET_DIR/scripts/session-tokens.py" "$TARGET_DIR/scripts/review-inbox.py"
+echo "  - copied scripts/review-inbox.py (the only writer of REVIEW_INBOX.md items: capture of review findings, triage, status; always overwritten — template-owned)"
 echo "  - copied scripts/session-tokens.py (measured token usage of a session and its subagents for SESSION_LOG.md; always overwritten — template-owned)"
 echo "  - copied scripts/qa-checkout.sh (clean checkout outside the repo for product-qa-reviewer's gates; always overwritten — template-owned)"
 echo "  - copied scripts/card_readiness.py (card readiness check imported by .claude/hooks/card-branch-guard.sh; always overwritten — template-owned)"
@@ -164,6 +166,13 @@ if [ -f "$TARGET_DIR/SESSION_LOG.md" ]; then
 else
   cp "$SCRIPT_DIR/SESSION_LOG.md.template" "$TARGET_DIR/SESSION_LOG.md"
   echo "  - created SESSION_LOG.md from template (append-only session log, see CLAUDE.md §10)"
+fi
+
+if [ -f "$TARGET_DIR/REVIEW_INBOX.md" ]; then
+  echo "  - REVIEW_INBOX.md already exists in $TARGET_DIR, leaving it untouched (project-owned: your open and triaged items)"
+else
+  cp "$SCRIPT_DIR/REVIEW_INBOX.md.template" "$TARGET_DIR/REVIEW_INBOX.md"
+  echo "  - created REVIEW_INBOX.md from template (review findings that triggered no rework; written by scripts/review-inbox.py, triaged by you — see docs/story-card-contract.md §9.1)"
 fi
 
 if [ -f "$TARGET_DIR/CONTEXT.md" ]; then

@@ -7,12 +7,13 @@ item) and every depends_on card is done (docs/story-card-contract.md §8).
 Needs the project venv: run with .venv/bin/python. Status comes only from each card's frontmatter. This script reads cards;
 it does not validate them — run lint-cards.py for that.
 
-Usage: cards-status.py [DIRECTORY]   (default: cards/)
-Exit code: 0 when every card could be read, 1 otherwise.
+Usage: cards-status.py [DIRECTORY] [--inbox FILE]   (default: cards/, REVIEW_INBOX.md)
+Exit code: 0 when every card could be read, 1 otherwise (the review inbox summary never changes it).
 """
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import sys
 from pathlib import Path
 
@@ -62,9 +63,26 @@ def render(cards: list[cardlib.Card]) -> list[str]:
     return lines
 
 
+def inbox_status_lines(inbox: Path) -> list[str]:
+    """Summary of REVIEW_INBOX.md from review-inbox.py; empty if either is absent. Never fails the board."""
+    script = Path(__file__).resolve().parent / "review-inbox.py"
+    if not script.is_file() or not inbox.is_file():
+        return []
+    try:
+        spec = importlib.util.spec_from_file_location("review_inbox", script)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules["review_inbox"] = module  # dataclasses need the module registered
+        spec.loader.exec_module(module)
+        return module.status_lines(module.Inbox(inbox))
+    except Exception:  # noqa: BLE001 — the inbox summary is informational
+        return []
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Show the story card board and the cards ready to start.")
     parser.add_argument("directory", nargs="?", default="cards", help="cards directory (default: cards/)")
+    parser.add_argument("--inbox", default="REVIEW_INBOX.md",
+                        help="review inbox whose summary ends the output (default: REVIEW_INBOX.md; skipped when absent)")
     args = parser.parse_args(argv)
     directory = Path(args.directory)
     if not directory.is_dir():
@@ -76,6 +94,9 @@ def main(argv: list[str] | None = None) -> int:
     if unreadable:
         print()
     print("\n".join(render(cards)))
+    summary = inbox_status_lines(Path(args.inbox))
+    if summary:
+        print("\n== Review inbox ==\n  " + "\n  ".join(summary))
     return 1 if unreadable else 0
 
 

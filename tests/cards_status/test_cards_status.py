@@ -153,3 +153,27 @@ def test_missing_yaml_prints_a_one_line_hint_not_a_traceback():
     assert result.returncode == 1
     assert result.stderr.strip() == "cards-status.py: missing module 'yaml': run with .venv/bin/python"
     assert "Traceback" not in result.stderr and result.stdout == ""
+
+
+def test_board_without_an_inbox_prints_no_review_inbox_section(board):
+    assert "Review inbox" not in board.stdout
+
+
+def test_board_ends_with_the_review_inbox_summary_and_triage_due(tmp_path):
+    inbox = tmp_path / "REVIEW_INBOX.md"
+    inbox.write_text("# Review Inbox\n\n## Open\n\n"
+                     "- RI-001 | 2026-12-25 | ci-review | MAJOR | CAT-1 | #4 | a.ts:1 | repeated: CAT-2 #5 | x\n\n"
+                     "## Triaged\n\n## Captured PRs\n")
+    result = cli(BOARD, "--inbox", inbox)
+    assert result.returncode == 0, result.stderr
+    tail = result.stdout.splitlines()[-3:]
+    assert tail[0] == "== Review inbox =="
+    assert tail[1].strip().startswith("review inbox: open=1")
+    assert tail[2].strip().startswith("triage due: repeated: RI-001")
+
+
+def test_unreadable_inbox_never_changes_the_exit_code(tmp_path):
+    inbox = tmp_path / "REVIEW_INBOX.md"
+    inbox.write_bytes(b"\xff\xfe bad")
+    result = cli(BOARD, "--inbox", inbox)
+    assert result.returncode == 0 and "Traceback" not in result.stderr

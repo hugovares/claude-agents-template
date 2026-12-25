@@ -312,3 +312,33 @@ def test_install_into_a_temp_dir_end_to_end(tmp_path):
     (kept / ".git" / "hooks" / "pre-push").write_text("#!/bin/sh\nexit 0\n")
     install(kept)
     assert (kept / ".git" / "hooks" / "pre-push").read_text() == "#!/bin/sh\nexit 0\n"
+
+
+def test_review_inbox_script_is_installed_executable_and_runs(tmp_path):
+    install(tmp_path)
+    script = tmp_path / "scripts" / "review-inbox.py"
+    assert script.read_text() == (REPO_ROOT / "scripts" / "review-inbox.py").read_text()
+    assert script.stat().st_mode & 0o111
+    result = subprocess.run([sys.executable, str(script), "status"], capture_output=True, text=True, cwd=tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert "open=0" in result.stdout
+
+
+def test_review_inbox_is_created_when_absent_and_never_overwritten(tmp_path):
+    first = install(tmp_path)
+    inbox = tmp_path / "REVIEW_INBOX.md"
+    assert inbox.read_text() == (REPO_ROOT / "REVIEW_INBOX.md.template").read_text()
+    assert "created REVIEW_INBOX.md from template" in first.stdout
+    assert not (tmp_path / "REVIEW_INBOX.md.template").exists()
+    inbox.write_text("# mine\n\n## Open\n\n- RI-001 | x\n")
+    again = install(tmp_path)
+    assert inbox.read_text() == "# mine\n\n## Open\n\n- RI-001 | x\n"
+    assert "REVIEW_INBOX.md already exists" in again.stdout
+
+
+def test_reinstall_overwrites_the_review_inbox_script_but_not_the_inbox(tmp_path):
+    install(tmp_path)
+    script = tmp_path / "scripts" / "review-inbox.py"
+    script.write_text("# stale copy\n")
+    install(tmp_path)
+    assert script.read_text() == (REPO_ROOT / "scripts" / "review-inbox.py").read_text()
