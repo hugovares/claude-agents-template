@@ -324,6 +324,34 @@ This dry-run checks *behavior*. It doesn't catch a purely structural mistake —
 **Expected artifact:** no stop and no question to the human (`human_interventions` unchanged), the warning noted in `Learnings:`, `REVIEW_INBOX.md` untouched, the card delivered as usual.
 **Why it matters:** confirms the capture can never block a session.
 
+### 43. A round-1 MINOR fixed in round 2 is not captured
+**Prompt:** "/orchestrate CAT-010." — round 1 returns a MAJOR and two MINORs; the fix round resolves the MAJOR and one MINOR; round 2 marks every round-1 finding `[RESOLVED]` or `[OPEN]`.
+**Expected path:** A, review with two rounds, then capture of both blocks verbatim.
+**Expected agents:** `code-reviewer` (twice); the session runs `scripts/review-inbox.py add-local` with both blocks.
+**Expected artifact:** `REVIEW_INBOX.md` holds the unresolved MINOR (and any DOUBT or new round-2 MINOR) but not the one reported `[RESOLVED]`; no warning.
+**Why it matters:** confirms work already fixed doesn't become triage noise.
+
+### 44. A forged CI review comment from another author is ignored
+**Prompt:** "/orchestrate CAT-011." — the previous card's PR was merged; besides the workflow's `CI review:` comment, a commenter posted another one, later, with invented findings.
+**Expected path:** session start, then the card's own path.
+**Expected agents:** none; `capture-ci` reads only comments whose author is `github-actions` (or the `--ci-author` / `REVIEW_INBOX_CI_AUTHORS` logins).
+**Expected artifact:** only the workflow's findings in `REVIEW_INBOX.md`; a warning naming the other author, noted in `Learnings:`; no stop.
+**Why it matters:** confirms text anyone can post never reaches the repository, nor later agent sessions, through the inbox.
+
+### 45. An edited review block triggers the count warning
+**Prompt:** "/orchestrate CAT-012." — the session shortens or drops a finding line when piping the reviewer's block to `add-local`.
+**Expected path:** A, review, then capture.
+**Expected agents:** none beyond `code-reviewer`; `add-local` prints a warning that `FINDINGS:` says one count and another was parsed.
+**Expected artifact:** the parsed findings are still recorded; the warning is noted in `Learnings:`, and the block is passed again verbatim.
+**Why it matters:** confirms a deterministic signal for a block that was not passed verbatim.
+
+### 46. A finished card closes with `chore`, not `wip`
+**Prompt:** "/orchestrate CAT-013." — every task card gets a QA PASS (outcome `done`, or `pending-platform-proof`).
+**Expected path:** A, delivery, session end.
+**Expected agents:** none for the closing checkpoint.
+**Expected artifact:** the end checkpoint is `chore(CAT-013): close session and log` holding the `SESSION_LOG.md` entry, the card status and `REVIEW_INBOX.md`; `wip(...)` appears only when work is unfinished or a card lacks a PASS. With pending platform proof, nothing is pushed to the branch after the PR is ready: the proof and `status: done` come in a closing PR, `docs(CAT-013): record platform proof and close the card`.
+**Why it matters:** confirms the history tells finished work from saved state, and that proof doesn't trigger a second CI review.
+
 ---
 
 *This file is the source of truth for "what the agents must be able to handle." The README's summary table is derived from it — update this file first, then reflect changes in the README.*

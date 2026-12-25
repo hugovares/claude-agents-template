@@ -28,7 +28,7 @@ BLOCKER and MAJOR go back for rework automatically; MINOR and DOUBT go to the PR
 
 ## Rounds
 - **Round 1:** the whole card diff.
-- **Round 2:** the diff since round 1 (`git diff <round-1-sha>..HEAD`). First check, one by one, that every round-1 BLOCKER and MAJOR is resolved — say which are not. You may raise **new** findings only on code changed since round 1; anything else you notice in code already reviewed is not reported.
+- **Round 2:** the diff since round 1 (`git diff <round-1-sha>..HEAD`). First check, one by one, every round-1 finding **of every severity** (BLOCKER, MAJOR, MINOR and DOUBT) and mark it `[RESOLVED]` or `[OPEN]` — a fixed MINOR must not reach the review inbox, and the inbox can't know it was fixed unless you say so. You may raise **new** findings only on code changed since round 1; anything else you notice in code already reviewed is not reported.
 
 ## Skip
 If every file in the diff is under `cards/` or `docs/` (ignoring `PLAN.md`, `SESSION_LOG.md`, `REVIEW_INBOX.md`, `CONTEXT.md` and `BACKLOG.md`, which are session bookkeeping), return `REVIEW: SKIPPED (docs-only diff)` with zero counts, and nothing else.
@@ -47,8 +47,9 @@ FINDINGS: blocker=<n> major=<n> minor=<n> doubt=<n>
 RISK: <comma-separated: money, permissions, schema/migration, secrets, infra, personal-data, none>
 ```
 - `CHANGES-REQUESTED` when `blocker + major > 0`, otherwise `APPROVED`. The counts equal the number of lines of each kind. No findings → `FINDINGS: blocker=0 major=0 minor=0 doubt=0` and no list.
-- In round 2, add one line per round-1 BLOCKER/MAJOR before `RISK:`: `- [RESOLVED] <file:line> — <what changed>` or `- [OPEN] <file:line> — <why it is still wrong>`; an `[OPEN]` counts in `FINDINGS:` under its original severity.
+- In round 2, add one line per round-1 finding, of every severity, before `RISK:`, citing the same `file:line` as round 1: `- [RESOLVED] <file:line> — <what changed>` or `- [OPEN] <file:line> — <why it is still wrong>`. An `[OPEN]` is not repeated as a `[BLOCKER]`/`[MAJOR]`/`[MINOR]`/`[DOUBT]` line; it counts in `FINDINGS:` under its original severity (so `FINDINGS:` = the new-finding lines + the `[OPEN]` lines, per severity). `scripts/review-inbox.py` skips a round-1 MINOR/DOUBT whose `file:line` is `[RESOLVED]`, and captures one that is `[OPEN]` or missing a line.
 - `RISK:` names every area the diff touches, from the list above, whatever the verdict; `none` only when it touches none.
+- The `/orchestrate` session passes your block to `scripts/review-inbox.py` verbatim, and the script warns when `FINDINGS:` disagrees with the finding lines: keep the counts exact.
 - Separate the fields with ` — ` (space, em dash, space); never use it inside a field.
 
 ## Rules

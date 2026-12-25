@@ -19,8 +19,12 @@ last, so it may hold anything but " | ", which is rewritten to " / "):
 Sections: "## Open", "## Triaged", "## Captured PRs" (one line, "#12 #14": PRs already read).
 
 Subcommands (default file REVIEW_INBOX.md in the working directory, --file to change):
-  add-local --card ID --ref SHA    code-reviewer REVIEW block(s) on stdin -> its MINOR and DOUBT lines
-  capture-ci                       merged PRs not yet captured -> their "CI review:" comment findings
+  add-local --card ID --ref SHA    code-reviewer REVIEW block(s) on stdin, verbatim -> their MINOR and DOUBT lines
+                                   (a round-1 MINOR/DOUBT that a later block reports [RESOLVED] is not captured;
+                                   a warning when a block's FINDINGS: counts differ from the lines parsed)
+  capture-ci [--ci-author LOGIN]   merged PRs not yet captured -> their "CI review:" comment findings, only from
+                                   comments whose author is allowed (default github-actions; repeatable flag, or
+                                   REVIEW_INBOX_CI_AUTHORS, comma-separated)
   add --source S --severity V --card ID --ref R --where FILE:LINE --text T   manual entry
   triage RI-NNN (--promoted CARD | --discarded REASON | --merged RI-NNN)     human decision
   status                           counts, and "triage due" when open > 10 or any item is repeated
@@ -29,7 +33,11 @@ CI comment contract (what capture-ci parses):
     CI review:
     FINDINGS: blocker=<n> major=<n> minor=<n> doubt=<n>
     - [SEVERITY] <file:line> — <problem> — <why> — <fix> [— owner: <agent>]
-Lines that do not match are ignored and counted in a warning.
+Lines that do not match are ignored and counted in a warning. A "CI review:" comment from an author
+that is not allowed is ignored with a warning naming the author: anyone who can comment could otherwise
+forge findings that end up in the repository and are read by later agent sessions. Limit: every workflow of
+the repository that comments with GITHUB_TOKEN shares the login github-actions; that is acceptable because
+adding a workflow needs write access. Never quote a secret, token or personal data value in a finding.
 
 Dedup: an open item with the same file path and the same normalized *problem* (the text before the
 first " — ", lowercased, whitespace collapsed, trailing punctuation dropped) is not added again; it is
@@ -60,6 +68,8 @@ LOCAL_SEVERITIES = ("MINOR", "DOUBT")
 SEP = " | "
 TRIAGE_DUE_OPEN = 10
 GH_PR_LIMIT = "200"
+DEFAULT_CI_AUTHORS = ("github-actions",)
+CI_AUTHORS_ENV = "REVIEW_INBOX_CI_AUTHORS"
 
 OPEN, TRIAGED, CAPTURED = "## Open", "## Triaged", "## Captured PRs"
 SKELETON = f"# Review Inbox\n\n{OPEN}\n\n{TRIAGED}\n\n{CAPTURED}\n\n"
@@ -69,6 +79,7 @@ FINDING_RE = re.compile(r"^-\s*\[(BLOCKER|MAJOR|MINOR|DOUBT)\]\s+(\S[^—]*?)\s+
 OWNER_RE = re.compile(r"\s+—\s+owner:\s*[^—]*$")
 FINDINGS_RE = re.compile(r"^FINDINGS:\s*blocker=(\d+)\s+major=(\d+)\s+minor=(\d+)\s+doubt=(\d+)\s*$")
 REVIEW_RE = re.compile(r"^REVIEW:\s*(.*?)\s*$")
+RESOLUTION_RE = re.compile(r"^-\s*\[(RESOLVED|OPEN)\]\s+(\S[^—]*?)(?:\s+—\s+.*)?\s*$")
 
 
 class InboxError(Exception):
@@ -238,20 +249,105 @@ def parse_finding_line(line: str) -> Finding | None:
     return Finding(severity, clean(where), text)
 
 
-def local_findings(stdin: str) -> list[Finding]:
-    """MINOR and DOUBT lines of the REVIEW block(s); nothing for a SKIPPED block."""
-    found: list[Finding] = []
-    skipped = False
+def warn(message: str) -> None:
+    print(f"review-inbox: warning: {message}", file=sys.stderr)
+
+
+@dataclass
+class Block:
+    """One REVIEW block: its findings, its [RESOLVED]/[OPEN] lines and its FINDINGS: counts."""
+    label: str
+    skipped: bool = False
+    counts: tuple[int, ...] | None = None
+    findings: list[Finding] = None  # type: ignore[assignment]
+    resolved: list[str] = None  # type: ignore[assignment]
+    still_open: list[str] = None  # type: ignore[assignment]
+
+    def __post_init__(self) -> None:
+        self.findings, self.resolved, self.still_open = [], [], []
+
+
+def parse_blocks(stdin: str) -> list[Block]:
+    blocks: list[Block] = []
+    block: Block | None = None
     for raw in stdin.splitlines():
-        review = REVIEW_RE.match(raw.strip())
+        line = raw.strip()
+        review = REVIEW_RE.match(line)
         if review:
-            skipped = review.group(1).startswith("SKIPPED")
+            block = Block(f"block {len(blocks) + 1}", skipped=review.group(1).startswith("SKIPPED"))
+            blocks.append(block)
             continue
-        if skipped:
+        if block is None:  # lines before any REVIEW: line still count, as one block
+            if not (parse_finding_line(line) or RESOLUTION_RE.match(line) or FINDINGS_RE.match(line)):
+                continue
+            block = Block("block 1")
+            blocks.append(block)
+        if block.skipped:
             continue
-        finding = parse_finding_line(raw)
-        if finding and finding.severity in LOCAL_SEVERITIES:
-            found.append(finding)
+        counts = FINDINGS_RE.match(line)
+        if counts:
+            block.counts = tuple(int(n) for n in counts.groups())
+            continue
+        resolution = RESOLUTION_RE.match(line)
+        if resolution:
+            (block.resolved if resolution.group(1) == "RESOLVED" else block.still_open).append(clean(resolution.group(2)))
+            continue
+        finding = parse_finding_line(line)
+        if finding:
+            block.findings.append(finding)
+    return blocks
+
+
+def check_counts(blocks: list[Block]) -> None:
+    """Warn when a block's FINDINGS: counts differ from the finding lines parsed: the block was edited or truncated.
+
+    An [OPEN] line counts under the severity of the earlier block's finding at the same file:line.
+    """
+    order = ("BLOCKER", "MAJOR", "MINOR", "DOUBT")
+    earlier: dict[str, str] = {}
+    for block in blocks:
+        if block.skipped:
+            continue
+        parsed = {v: sum(1 for f in block.findings if f.severity == v) for v in order}
+        unknown = 0
+        for where in block.still_open:
+            severity = earlier.get(where)
+            if severity:
+                parsed[severity] += 1
+            else:
+                unknown += 1
+        if block.counts is None:
+            if block.findings or block.still_open:
+                warn(f"{block.label}: no FINDINGS: line, so its finding lines cannot be checked; "
+                     "the block was edited or truncated?")
+        elif unknown:
+            warn(f"{block.label}: {unknown} [OPEN] line(s) without a round-1 finding at the same file:line in the input; "
+                 "the FINDINGS: counts cannot be checked (was the round-1 block left out?)")
+        elif tuple(parsed[v] for v in order) != block.counts:
+            said = " ".join(f"{v.lower()}={n}" for v, n in zip(order, block.counts))
+            got = " ".join(f"{v.lower()}={parsed[v]}" for v in order)
+            warn(f"{block.label}: FINDINGS: says {said} but {got} finding line(s) were parsed; "
+                 "the block was edited or truncated? Pass the reviewer's block verbatim. What was parsed is recorded anyway")
+        for finding in block.findings:
+            earlier.setdefault(finding.where, finding.severity)
+
+
+def local_findings(stdin: str) -> list[Finding]:
+    """MINOR and DOUBT lines of the REVIEW block(s), in order; nothing for a SKIPPED block.
+
+    A MINOR/DOUBT of an earlier block is dropped when a later block reports its file:line [RESOLVED]
+    (fixed in round 2: nothing left to triage). Unresolved ones, and round-2 findings, are kept.
+    Resolution is matched by file:line, so two findings on the same line are resolved together.
+    """
+    blocks = parse_blocks(stdin)
+    check_counts(blocks)
+    found: list[Finding] = []
+    for index, block in enumerate(blocks):
+        if block.skipped:
+            continue
+        resolved_later = {w for later in blocks[index + 1:] if not later.skipped for w in later.resolved}
+        found += [f for f in block.findings
+                  if f.severity in LOCAL_SEVERITIES and f.where not in resolved_later]
     return found
 
 
@@ -299,25 +395,36 @@ def ci_findings(body: str) -> tuple[list[Finding], int]:
     return findings, ignored
 
 
-def ci_comment(comments: list) -> str | None:
-    """The latest comment whose first non-blank line is `CI review:`."""
+def ci_comment(comments: list, allowed: tuple[str, ...]) -> tuple[str | None, list[str]]:
+    """(body of the latest `CI review:` comment from an allowed author, logins of the others that posted one)."""
     chosen = None
+    rejected: list[str] = []
     for comment in comments:
         body = comment.get("body") if isinstance(comment, dict) else None
-        if isinstance(body, str) and body.strip().split("\n", 1)[0].strip() == "CI review:":
+        if not (isinstance(body, str) and body.strip().split("\n", 1)[0].strip() == "CI review:"):
+            continue
+        author = comment.get("author")
+        login = author.get("login") if isinstance(author, dict) else None
+        if isinstance(login, str) and login.lower() in allowed:
             chosen = body.strip()
-    return chosen
+        else:
+            rejected.append(clean(login if isinstance(login, str) else "", "<unknown>"))
+    return chosen, rejected
+
+
+def ci_authors(args: argparse.Namespace) -> tuple[str, ...]:
+    """--ci-author (repeatable) wins over REVIEW_INBOX_CI_AUTHORS (comma-separated), which wins over the default."""
+    raw = args.ci_author or os.environ.get(CI_AUTHORS_ENV, "").split(",")
+    authors = tuple(a.strip().lower() for a in raw if a.strip())
+    return authors or DEFAULT_CI_AUTHORS
 
 
 def gh(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run(["gh", *args], capture_output=True, text=True, timeout=120)
 
 
-def warn(message: str) -> None:
-    print(f"review-inbox: warning: {message}", file=sys.stderr)
-
-
 def cmd_capture_ci(inbox: Inbox, args: argparse.Namespace) -> int:
+    allowed = ci_authors(args)
     if not shutil.which("gh"):
         warn("gh is not installed: CI review capture skipped")
         return 0
@@ -351,7 +458,10 @@ def cmd_capture_ci(inbox: Inbox, args: argparse.Namespace) -> int:
             continue
         new_prs += 1
         captured.add(number)
-        body = ci_comment(comments)
+        body, rejected = ci_comment(comments, allowed)
+        for author in sorted(set(rejected)):
+            warn(f"PR #{number}: ignored {rejected.count(author)} \"CI review:\" comment(s) from {author}, "
+                 f"not an allowed author ({', '.join(allowed)}); use --ci-author or {CI_AUTHORS_ENV} if that is your CI reviewer")
         if body is None:
             continue
         findings, ignored = ci_findings(body)
@@ -434,7 +544,10 @@ def build_parser() -> argparse.ArgumentParser:
     local = sub.add_parser("add-local", help="append MINOR/DOUBT of a code-reviewer REVIEW block read from stdin")
     local.add_argument("--card", required=True)
     local.add_argument("--ref", required=True, help="commit sha reviewed")
-    sub.add_parser("capture-ci", help="read the CI review of merged PRs not yet captured (needs gh)")
+    ci = sub.add_parser("capture-ci", help="read the CI review of merged PRs not yet captured (needs gh)")
+    ci.add_argument("--ci-author", action="append", metavar="LOGIN",
+                    help=f"author login allowed to post the CI review (repeatable; default: {', '.join(DEFAULT_CI_AUTHORS)}; "
+                         f"env {CI_AUTHORS_ENV}, comma-separated)")
     add = sub.add_parser("add", help="manual entry")
     add.add_argument("--source", required=True, choices=SOURCES)
     add.add_argument("--severity", required=True, choices=SEVERITIES)

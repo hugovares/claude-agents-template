@@ -29,6 +29,6 @@ Read each reference file when you reach its step, not before.
 3. **Analysis and readiness** (path B and greenfield only) — `reference/analysis-and-gates.md`.
 4. **Plan and delegate** (paths A and B) — `reference/planning.md`: task cards in `PLAN.md`, which cards a request needs, batches, branch strategy.
 5. **Deliver** — `reference/delivery.md`: QA loop capped at 2 rejections, checkpoints, durable docs, then the code review (once per story card, max 2 rounds; skipped for a docs-only diff), whose MINOR and DOUBT findings go to `REVIEW_INBOX.md` through `scripts/review-inbox.py add-local`.
-6. **Session end** — `reference/session-protocol.md` §End: card status, `SESSION_LOG.md` entry with the `Metrics:` block, `wip` checkpoint, then push and draft PR (with its risk summary and code-review section) and the hand-off (`reference/delivery.md`).
+6. **Session end** — `reference/session-protocol.md` §End: card status, `SESSION_LOG.md` entry with the `Metrics:` block, end checkpoint (`wip` while unfinished, `chore(<ID>): close session and log` when every task card has a PASS), then push and draft PR (with its risk summary and code-review section) and the hand-off (`reference/delivery.md`).
 
 Path C (diagnostic, no code review) and the stops in step 2 skip steps 3–5 but still run step 6.

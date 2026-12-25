@@ -5,6 +5,7 @@ and every finding of the optional CI reviewer. Agents capture, only the human de
 a card (`docs/story-card-contract.md` §9.1). Items are written only by `scripts/review-inbox.py`
 (`add-local`, `capture-ci`, `add`, `triage`) — never format a line by hand. `python3
 scripts/review-inbox.py status` (also the last line of `scripts/cards-status.py`) says when triage is due.
+Never quote a secret, token or personal data value in a finding; cite only file:line and the kind of data.
 
 Line format, fields separated by ` | ` (`-` when empty; the text is last):
 

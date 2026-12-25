@@ -103,7 +103,7 @@ Metrics — same fields in every entry, so runs of the same card compare
   dominate it and cost about a tenth of input, while output costs the most —
   so two equal totals can mean very different costs. Compare totals only
   next to their parts. Calls made after the script runs (writing this entry,
-  the `wip` commit) are not counted.
+  the end checkpoint) are not counted.
   Not comparable: the token count an Agent tool result reports is the
   subagent's last context size, not what it consumed — don't put it here.
   Entries before this format (`tokens=<n>` alone, or `tokens=?`) are kept as
