@@ -1,0 +1,137 @@
+# Example: pull-request gates for a Node.js project (adapt the commands for another stack).
+#
+# Applies:  PIPE-GATE-01, PIPE-GATE-02, PIPE-GATE-03, PIPE-GATE-04, PIPE-GATE-05,
+#           PIPE-WFSEC-01, PIPE-WFSEC-05, PIPE-WFSEC-06, PIPE-WFSEC-07, PIPE-COST-01
+# Adapt:    the setup and command steps of each job (this file is Node.js; the shape is the point:
+#           one job per gate, read-only token, timeout, cancel-superseded concurrency);
+#           the runtime version file; the gitleaks version and its checksum (take the SHA-256 of
+#           your platform's archive from the release's checksums file); delete the `cards` job
+#           when the project has no story cards; delete `portability` unless the project has a
+#           script that checks dependencies resolve on every platform (PIPE-GATE-05);
+#           pin the actions to commit SHAs if your policy requires (PIPE-WFSEC-05).
+# Secrets:  none. Nothing here needs a credential, so there is no draft or fork gate; a job that
+#           gains a secret must follow PIPE-WFSEC-03 and PIPE-WFSEC-04.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  typecheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # Same command as locally; zero warnings allowed.
+      - run: npm run lint
+
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  cards:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python scripts/lint-cards.py
+
+  portability:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+      # Project-specific script: fails when a lockfile resolves only on the developer's platform.
+      - run: node scripts/check-platform-deps.mjs
+
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GITLEAKS_VERSION: "8.30.1"
+      # SHA-256 of gitleaks_8.30.1_linux_x64.tar.gz from the release checksums file.
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install gitleaks (pinned, checksum verified)
+        run: |
+          set -euo pipefail
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfL -o "$RUNNER_TEMP/$archive" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${archive}"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/$archive" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" gitleaks
+      # Scans the full git history; exits non-zero and prints file and line per finding, redacted.
+      - run: '"$RUNNER_TEMP/gitleaks" git --redact --verbose --no-banner .'
+
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # Fails on high or critical advisories and names package and advisory.
+      - run: npm audit --audit-level=high

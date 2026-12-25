@@ -13,6 +13,7 @@ story:
   i_want: to subscribe to the newsletter with my e-mail
   so_that: I hear about new collections first
 nfr: [NFR-LGPD-01]
+pipeline: [PIPE-GATE-03, PIPE-WFSEC-04]
 analytics_events: [newsletter_subscribed]
 out_of_scope:
   - Unsubscribe flow

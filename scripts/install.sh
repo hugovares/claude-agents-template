@@ -25,7 +25,7 @@ if [ -f "$TARGET_DIR/.claude/agents/orchestrator-architect.md" ]; then
   echo "  - removed .claude/agents/orchestrator-architect.md: orchestration now runs in the main session via the /orchestrate skill"
 fi
 echo "  - .claude/hooks/test-gate.sh ships unregistered and should stay that way (see README, Mechanical quality gate)"
-echo "  - this template does not create a CI/CD pipeline — it assumes your project already has one"
+echo "  - this template installs no CI/CD pipeline: one is created only when a card asks for it (docs/pipeline-baseline.md); example workflows stay in the template (docs/examples/), copy what you need"
 
 if [ -f "$TARGET_DIR/.claude/settings.json" ]; then
   python3 - "$SCRIPT_DIR/.claude/settings.json" "$TARGET_DIR/.claude/settings.json" <<'PYEOF'
@@ -79,8 +79,9 @@ echo "  - copied CLAUDE.md"
 
 mkdir -p "$TARGET_DIR/docs" "$TARGET_DIR/schemas"
 cp "$SCRIPT_DIR/docs/story-card-contract.md" "$TARGET_DIR/docs/story-card-contract.md"
+cp "$SCRIPT_DIR/docs/pipeline-baseline.md" "$TARGET_DIR/docs/pipeline-baseline.md"
 cp "$SCRIPT_DIR/schemas/story-card.schema.json" "$TARGET_DIR/schemas/story-card.schema.json"
-echo "  - copied docs/story-card-contract.md and schemas/story-card.schema.json (always overwritten — template-owned)"
+echo "  - copied docs/story-card-contract.md, docs/pipeline-baseline.md and schemas/story-card.schema.json (always overwritten — template-owned; docs/examples/ is not copied)"
 
 mkdir -p "$TARGET_DIR/scripts"
 cp "$SCRIPT_DIR/scripts/lint-cards.py" "$TARGET_DIR/scripts/lint-cards.py"

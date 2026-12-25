@@ -1,0 +1,54 @@
+# Example: scheduled uptime probe. A failed probe fails the run, and GitHub's workflow-failure
+# notification reaches the repository owner (enable it in the notification settings).
+#
+# Applies:  PIPE-OBS-03, PIPE-OBS-04, PIPE-WFSEC-01, PIPE-WFSEC-06, PIPE-WFSEC-09, PIPE-COST-01
+# Adapt:    the cron (hourly at an odd minute; no more often than every 30 minutes keeps the
+#           CI minutes budget); the time limit; the probe's authentication, if the endpoint needs
+#           any; who is notified (record it in CONTEXT.md §8).
+# Variables and secrets: repository variable PROBE_URL (the full https URL of the health
+#           endpoint); optional repository secret PROBE_BEARER_TOKEN (sent as a bearer token).
+# Note:     a scheduled workflow only runs on the default branch and GitHub disables it after 60
+#           days without repository activity.
+name: Uptime
+
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Probe the health endpoint
+        env:
+          PROBE_URL: ${{ vars.PROBE_URL }}
+          PROBE_BEARER_TOKEN: ${{ secrets.PROBE_BEARER_TOKEN }}
+        run: |
+          set -eu
+          case "${PROBE_URL:-}" in
+            https://*) ;;
+            *)
+              echo "::error::Repository variable PROBE_URL must be set and start with https://"
+              exit 1
+              ;;
+          esac
+          auth=""
+          if [ -n "${PROBE_BEARER_TOKEN:-}" ]; then
+            echo "::add-mask::${PROBE_BEARER_TOKEN}"
+            auth="Authorization: Bearer ${PROBE_BEARER_TOKEN}"
+          fi
+          status="$(curl --fail --max-time 5 --silent --show-error --output /dev/null \
+            --write-out '%{http_code}' ${auth:+--header "$auth"} "$PROBE_URL")"
+          if [ "$status" != "200" ]; then
+            echo "::error::Health check returned HTTP $status"
+            exit 1
+          fi
+          echo "Health check returned HTTP 200"

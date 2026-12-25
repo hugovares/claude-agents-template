@@ -1,11 +1,15 @@
 # Alarm (detection, not prevention): fails when main moves without a merged pull request.
 #
-# This template doesn't create CI. To use this, copy it into your project as
+# Applies:  PIPE-MAIN-02, PIPE-WFSEC-01, PIPE-WFSEC-06, PIPE-WFSEC-08
+# Adapt:    nothing is required; the branch name if your default branch is not `main`; the retry
+#           count and wait if the merge association lags more than a minute on your platform.
+#
+# This template installs no CI by itself. To use this, copy it into your project as
 # .github/workflows/main-push-alarm.yml and turn on notifications for failed workflow runs.
 # It is the backstop for what the local layers can't stop: a push to main made from another
 # clone, from the GitHub web editor, or with `git push --no-verify`. It doesn't undo the push;
 # GitHub branch protection (a ruleset requiring a pull request) is what prevents it, where your
-# plan offers it for this repository.
+# plan offers it for this repository (PIPE-MAIN-03).
 #
 # On every push to main it asks the GitHub API which pull requests contain the new head commit
 # (GET /repos/{owner}/{repo}/commits/{sha}/pulls) and passes only if one of them is merged into

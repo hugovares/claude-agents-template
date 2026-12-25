@@ -32,6 +32,7 @@ A card that fails validation never reaches an implementation agent.
 | `critical` | no | `true` → mutation testing required in the DoD (money, permissions, stock). |
 | `story` | yes | `as_a`, `i_want`, `so_that`. Infra cards use `developer` or `operator`. |
 | `nfr` | no | IDs from the NFR baseline (§4). Cards reference, never restate. |
+| `pipeline` | no | IDs from the pipeline baseline (`docs/pipeline-baseline.md`), e.g. `PIPE-WFSEC-04`. For cards that create or change CI/CD, workflows or IaC: the principles the card applies. Cards reference, never restate; not `nfr`, which is for product requirements. `lint-cards.py` rejects an ID the baseline doesn't define. |
 | `analytics_events` | feature: yes | Events this card must emit (§7). Empty or absent only with `analytics_none_reason`. |
 | `analytics_none_reason` | feature without events: yes | Why this feature emits no analytics event. Required when `analytics_events` is empty or absent. |
 | `external_services` | no | Services touched. **Sandbox/test mode only** until release R5. |
@@ -62,6 +63,10 @@ A card that fails validation never reaches an implementation agent.
 - Infra cards: `Then` is verified by IaC `plan` output, a smoke test, or a
   cloud API read — never by "the resource exists" without a check.
 - No secrets, credentials, or real customer data in any card.
+
+### Pipeline baseline (referenced by ID, like the NFRs)
+
+Principles for CI/CD, workflow security, IaC, deploy, review, protection of `main`, observability and cost live in `docs/pipeline-baseline.md`, each as `PIPE-<AREA>-NN` with a level: `core` (security; a deviation needs a human decision recorded in `CONTEXT.md` §6), `recommended` or `optional`. A card that asks for a workflow or IaC change lists the IDs it applies in `pipeline`, and its criteria cite them instead of restating them.
 
 ## 4. NFR baseline (defined once, referenced by ID)
 

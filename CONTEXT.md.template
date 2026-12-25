@@ -42,8 +42,9 @@ src/
 | [E.g.: Terraform] | [E.g.: `terraform version`] |
 
 ## 6. Quality Gates
-> Filled in automatically by `devops-secops-engineer` (CI/CD) and the `/orchestrate` session (branch strategy) the first time each becomes relevant — asked once and never again. This template does not create a CI/CD pipeline — it assumes one already exists (or should exist) outside of here.
+> Filled in automatically by `devops-secops-engineer` (CI/CD) and the `/orchestrate` session (branch strategy) the first time each becomes relevant — asked once and never again. This template installs no pipeline by itself: one is created only when a card asks for it, following `docs/pipeline-baseline.md` (principles `PIPE-<AREA>-NN`, levels `core`/`recommended`/`optional`) and the examples in `docs/examples/workflows/`. Record here every principle you decided not to follow and why (a `core` one needs a human decision: what, why, who, until when).
 - **Where this project's real CI/CD pipeline lives:** [Not recorded yet — E.g.: GitHub Actions in `.github/workflows/ci.yml`, Jenkins, or "doesn't exist yet, it's a known gap"]
+- **Pipeline baseline deviations:** [None recorded — E.g.: "PIPE-MAIN-03 (branch protection): not adopted, private repo on a free plan, decided by <name> on <date>"]
 - **Local test hook (`.claude/hooks/test-gate.sh`):** not registered by default and must not be wired to commits (`wip` checkpoints on `agent/*` may have red tests). The agents' quality gate is `product-qa-reviewer` approval on each card; the CI above is the gate before merge.
 - **Branch strategy for code changes:** [Not recorded yet — E.g.: "always a feature/fix branch + PR, never straight to main", "straight to main for small changes, a branch for everything else", or "always straight to main (trunk-based)"]
 

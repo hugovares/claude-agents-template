@@ -31,7 +31,7 @@
 ## 5. Pragmatism and Done
 - **KISS / 80-20:** simple solutions to the business pain before over-engineering or premature microservices.
 - Done means valid automated tests (unit, integration, E2E for critical journeys) and zero regression. Critical logic (payments, permissions, financial calculations) needs tests that survive mutation testing, not just line coverage.
-- This template doesn't create a CI/CD pipeline; new code must pass tests locally and stay compatible with the project's existing pipeline.
+- The template installs no CI/CD pipeline by itself; one is created only when a card asks for it, following `docs/pipeline-baseline.md` (a deviation from a `core` rule needs a human decision recorded in `CONTEXT.md` §6). New code must pass tests locally and stay compatible with the project's pipeline.
 
 ## 6. Evidence Over Assertion
 - NEVER state that a test passed, a build worked, or a migration was applied without running the real command and reporting its real output.

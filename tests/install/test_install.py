@@ -342,3 +342,13 @@ def test_reinstall_overwrites_the_review_inbox_script_but_not_the_inbox(tmp_path
     script.write_text("# stale copy\n")
     install(tmp_path)
     assert script.read_text() == (REPO_ROOT / "scripts" / "review-inbox.py").read_text()
+
+
+def test_pipeline_baseline_is_copied_and_always_overwritten_but_examples_are_not(tmp_path):
+    install(tmp_path)
+    baseline = tmp_path / "docs" / "pipeline-baseline.md"
+    assert baseline.read_text() == (REPO_ROOT / "docs" / "pipeline-baseline.md").read_text()
+    baseline.write_text("stale")
+    install(tmp_path)
+    assert baseline.read_text() == (REPO_ROOT / "docs" / "pipeline-baseline.md").read_text()
+    assert not (tmp_path / "docs" / "examples").exists()

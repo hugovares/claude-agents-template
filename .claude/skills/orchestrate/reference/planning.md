@@ -15,7 +15,7 @@ Check the request against each trigger; every trigger that applies gets its own 
 - `frontend-engineer` — implements the UI. **Every screen `ui-ux-design-system` specs also gets a `frontend-engineer` card**; the spec doesn't build the screen.
 - `backend-architect` — server-side logic, including any data/API need the UI spec implies (scope it explicitly; don't leave it for the specialists to discover).
 - `data-telemetry-architect` — database/schema changes, analytics events, or PII; **and any new log-emitting path** (API route, worker, scheduled job, event handler) or an explicit logging ask. Per `CLAUDE.md` §4 that log gets its own card, not a line in the backend card.
-- `devops-secops-engineer` — Docker, CI/CD compatibility, environment variables, dependencies, and any outbound integration the feature relies on (email/SMS, third-party APIs, incoming webhooks), even a new use of an existing one.
+- `devops-secops-engineer` — Docker, CI/CD (compatibility, or creating a pipeline when a card asks, per `docs/pipeline-baseline.md`), environment variables, dependencies, and any outbound integration the feature relies on (email/SMS, third-party APIs, incoming webhooks), even a new use of an existing one.
 - `product-qa-reviewer` — always last: the test suite, regressions, and each card's acceptance criteria.
 - `code-reviewer` is never a task card: it runs once per story card, after every task card has its QA verdict, and its findings come back as new task cards for the owning specialist (`delivery.md` §Code review). Don't plan it, and never give it `PLAN.md`.
 

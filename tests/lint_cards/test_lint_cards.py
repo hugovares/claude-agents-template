@@ -21,6 +21,7 @@ RULES = {
     "i": "i/duplicate-id",
     "j": "j/open-questions",
     "k": "k/dep-status",
+    "l": "l/pipeline-id",
 }
 
 
@@ -177,3 +178,22 @@ def test_missing_yaml_prints_a_one_line_hint_not_a_traceback():
     assert result.returncode == 1
     assert result.stderr.strip() == "lint-cards.py: missing module 'yaml': run with .venv/bin/python"
     assert "Traceback" not in result.stderr
+
+
+def test_unknown_pipeline_id_is_named_and_known_one_passes(linter):
+    (problem,) = run(linter, FIXTURES / "invalid" / "l")
+    assert "PIPE-GATE-99" in problem.message and "PIPE-WFSEC-02" not in problem.message
+
+
+def test_malformed_pipeline_id_fails_the_schema(linter, tmp_path):
+    card = (FIXTURES / "valid" / "CART-001-subscribe-done.md").read_text()
+    bad = tmp_path / "CART-001-subscribe-done.md"
+    bad.write_text(card.replace("PIPE-GATE-03", "pipe-gate-3"))
+    problems = linter.lint([bad])
+    assert [p.rule for p in problems] == ["a/schema"]
+
+
+def test_pipeline_field_without_the_baseline_file_is_an_error(linter, monkeypatch, tmp_path):
+    monkeypatch.setattr(linter, "PIPELINE_BASELINE_PATH", tmp_path / "missing.md")
+    problems = linter.lint(linter.collect_files([str(FIXTURES / "valid" / "CART-001-subscribe-done.md")]))
+    assert [p.rule for p in problems] == ["l/pipeline-id"]

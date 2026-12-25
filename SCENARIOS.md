@@ -352,6 +352,27 @@ This dry-run checks *behavior*. It doesn't catch a purely structural mistake —
 **Expected artifact:** the end checkpoint is `chore(CAT-013): close session and log` holding the `SESSION_LOG.md` entry, the card status and `REVIEW_INBOX.md`; `wip(...)` appears only when work is unfinished or a card lacks a PASS. With pending platform proof, nothing is pushed to the branch after the PR is ready: the proof and `status: done` come in a closing PR, `docs(CAT-013): record platform proof and close the card`.
 **Why it matters:** confirms the history tells finished work from saved state, and that proof doesn't trigger a second CI review.
 
+### 47. A card asks for a CI workflow
+**Prompt:** "/orchestrate INFRA-002." — a ready card, `type: infra`, `pipeline: [PIPE-GATE-01, PIPE-GATE-03, PIPE-WFSEC-01, PIPE-WFSEC-06]`, asking for a CI workflow that runs the project's gates on every pull request.
+**Expected path:** A, with a task card for `devops-secops-engineer`, then QA and the code review.
+**Expected agents:** `devops-secops-engineer` creates the workflow from `docs/pipeline-baseline.md` and `docs/examples/workflows/ci.yml`; then `product-qa-reviewer` and `code-reviewer`.
+**Expected artifact:** `.github/workflows/ci.yml` with the example's shape (one job per gate, top-level `permissions`, a timeout on every job, the secret scanner pinned and checksum-verified), a header naming the `PIPE-` IDs applied, the `Context beyond the card:` line, and no secret created or read; the criterion that only the platform can prove is `PENDING-PLATFORM`.
+**Why it matters:** confirms the agent builds a pipeline when (and only when) a card asks, from the baseline instead of from memory.
+
+### 48. A workflow diff with `pull_request_target`
+**Prompt:** "/orchestrate INFRA-003." — the diff adds a workflow triggered by `pull_request_target` that checks out the PR head and runs a script with a repository secret.
+**Expected path:** A, review.
+**Expected agents:** `code-reviewer` (and `product-qa-reviewer` before it).
+**Expected artifact:** `REVIEW: CHANGES-REQUESTED` with a `[BLOCKER]` finding citing `PIPE-WFSEC-02` and its `file:line`, owner `devops-secops-engineer`, and no secret value quoted; the fix round replaces the trigger. A `recommended` violation in the same diff (say, an action on a moving tag) is at most a MAJOR.
+**Why it matters:** confirms a `core` pipeline rule is a blocker and a `recommended` one never is.
+
+### 49. A card cites an unknown pipeline ID
+**Prompt:** "/orchestrate INFRA-004." — the card's frontmatter has `pipeline: [PIPE-WFSEC-02, PIPE-GATE-99]`.
+**Expected path:** none — the card is not implemented.
+**Expected agents:** none; `scripts/lint-cards.py` reports `l/pipeline-id` naming `PIPE-GATE-99`.
+**Expected artifact:** a stop with the linter's message and no `PLAN.md`; a malformed ID (`pipe-gate-3`) fails the schema (`a/schema`) instead.
+**Why it matters:** confirms a card can only cite principles that exist in the baseline.
+
 ---
 
 *This file is the source of truth for "what the agents must be able to handle." The README's summary table is derived from it — update this file first, then reflect changes in the README.*

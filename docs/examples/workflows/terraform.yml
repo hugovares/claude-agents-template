@@ -1,0 +1,120 @@
+# Example: infrastructure-as-code checks on pull requests: format, validate and plan only.
+#
+# Applies:  PIPE-IAC-01, PIPE-IAC-02, PIPE-IAC-03, PIPE-IAC-04, PIPE-IAC-05,
+#           PIPE-WFSEC-01, PIPE-WFSEC-03, PIPE-WFSEC-04, PIPE-WFSEC-06, PIPE-WFSEC-07,
+#           PIPE-WFSEC-08, PIPE-WFSEC-09
+# Adapt:    the `infra/` directory and its paths filter; the pinned tool version (the one your lock
+#           file was created with); the backend credential (the example uses HCP Terraform's token
+#           variable; a cloud-storage backend or OIDC federation replaces it, preferably short-lived);
+#           the provider credentials in the Plan step; whether the plan job needs a wider token
+#           (see the comment on its `permissions`).
+# Secrets:  IAC_BACKEND_TOKEN (state backend) and IAC_PROVIDER_TOKEN (provider read access, plan
+#           only), both created by the human and never printed. Prefer the least-privileged,
+#           read-only credential the provider offers.
+# Never:    this file must not contain the apply or destroy commands. Apply is run by the human
+#           from their own terminal after reading the plan (PIPE-IAC-02; the template's tests and
+#           yours should fail if one appears).
+name: Terraform
+
+# Runs only for pull requests that touch infra/ (or this file), so other pull requests skip it.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - "infra/**"
+      - ".github/workflows/terraform.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: terraform-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  TF_IN_AUTOMATION: "true"
+
+jobs:
+  validate:
+    # No secrets here: format and validate need no credentials (PIPE-IAC-04).
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+      - run: terraform fmt -check -recursive
+        working-directory: infra
+      - run: terraform init -backend=false -input=false
+        working-directory: infra
+      - run: terraform validate
+        working-directory: infra
+
+  plan:
+    # Fork pull requests get no secrets, so the plan is skipped for them. Draft PRs never run
+    # this job: the human reviews the diff (workflows included) and marks the PR ready, which is
+    # the approval to run with the credentials below (PIPE-WFSEC-04).
+    if: >-
+      github.event.pull_request.draft == false &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # To post the one-line plan summary. If a provider only answers a plan with a write-scoped
+      # token (PIPE-IAC-03/-05), widen it here, in this job only, and say why in a comment.
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+      - name: Init
+        working-directory: infra
+        env:
+          TF_TOKEN_app_terraform_io: ${{ secrets.IAC_BACKEND_TOKEN }}
+        run: terraform init -input=false
+      - name: Plan
+        id: plan
+        working-directory: infra
+        env:
+          TF_TOKEN_app_terraform_io: ${{ secrets.IAC_BACKEND_TOKEN }}
+          # Provider credential (plan only); add one line per provider.
+          PROVIDER_API_TOKEN: ${{ secrets.IAC_PROVIDER_TOKEN }}
+        run: |
+          terraform plan -input=false -lock=false -no-color > "$RUNNER_TEMP/plan.txt"
+          # Only the one-line summary leaves the runner, never the full plan (PIPE-IAC-01).
+          summary="$(grep -E '^(Plan:|No changes\.)' "$RUNNER_TEMP/plan.txt" | head -n 1 || true)"
+          echo "summary=${summary:-Plan finished; no summary line found.}" >> "$GITHUB_OUTPUT"
+          # Names only (resource addresses and changed attribute names), never values, so a
+          # drift says what drifted without leaking anything.
+          echo "::group::Changed resources and attributes (names only)"
+          grep -E '^ +# [^ ]+ (will be|must be|has changed)' "$RUNNER_TEMP/plan.txt" | sed -E 's/^ +# //' || true
+          grep -E '^ +[~+-] [A-Za-z0-9_]+ ' "$RUNNER_TEMP/plan.txt" | awk '{print "attribute:", $1, $2}' | sort -u || true
+          echo "::endgroup::"
+      - name: Comment plan summary
+        uses: actions/github-script@v8
+        env:
+          PLAN_SUMMARY: ${{ steps.plan.outputs.summary }}
+        with:
+          script: |
+            const marker = "<!-- terraform-plan-summary -->";
+            const body = `${marker}\n**Terraform plan**\n\n\`${process.env.PLAN_SUMMARY}\`\n\nRun: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const { owner, repo } = context.repo;
+            const issue_number = context.issue.number;
+            const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number });
+            const previous = comments.find((c) => c.body && c.body.startsWith(marker));
+            if (previous) {
+              await github.rest.issues.updateComment({ owner, repo, comment_id: previous.id, body });
+            } else {
+              await github.rest.issues.createComment({ owner, repo, issue_number, body });
+            }

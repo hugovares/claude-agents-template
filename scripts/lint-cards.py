@@ -29,6 +29,9 @@ from cardlib import collect_files, heading_order, sections  # noqa: E402,F401  (
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCHEMA_PATH = REPO_ROOT / "schemas" / "story-card.schema.json"
+# Contract §2: `pipeline` IDs must exist in the pipeline baseline (a table row starts with the ID).
+PIPELINE_BASELINE_PATH = REPO_ROOT / "docs" / "pipeline-baseline.md"
+PIPELINE_ROW_RE = re.compile(r"^\|\s*`(PIPE-[A-Z0-9]+-[0-9]{2})`\s*\|", re.MULTILINE)
 
 # Contract §3: section order; Notes is the only optional one.
 SECTIONS = ["Context", "Acceptance criteria", "Notes", "Open questions"]
@@ -184,6 +187,27 @@ def check_open_questions(card: Card) -> None:  # j
             f"status is in_progress but {len(open_items)} open question(s) remain: {open_items[0]}"))
 
 
+def baseline_pipeline_ids() -> set[str] | None:
+    """IDs defined in docs/pipeline-baseline.md; None when the file is missing."""
+    if not PIPELINE_BASELINE_PATH.is_file():
+        return None
+    return set(PIPELINE_ROW_RE.findall(PIPELINE_BASELINE_PATH.read_text(encoding="utf-8")))
+
+
+def check_pipeline_ids(card: Card, known: set[str] | None) -> None:  # l
+    fm = card.frontmatter
+    if not fm or not fm.get("pipeline"):
+        return
+    if known is None:
+        card.problems.append(Problem(
+            card.path, "l/pipeline-id", "pipeline is set but docs/pipeline-baseline.md does not exist"))
+        return
+    for pipe_id in fm["pipeline"]:
+        if pipe_id not in known:
+            card.problems.append(Problem(
+                card.path, "l/pipeline-id", f"{pipe_id} is not defined in docs/pipeline-baseline.md"))
+
+
 # ---------- cross-card rules ----------
 
 def check_duplicate_ids(cards: list[Card]) -> list[Problem]:  # i
@@ -277,6 +301,7 @@ def lint(files: list[Path], allow_external_deps: bool = False,
     targets = set(files)
     # Context first: a duplicate id is reported on the later card, i.e. the requested one.
     cards = [load_card(f, validator) for f in [*(context or []), *files]]
+    known_pipeline_ids = baseline_pipeline_ids()
     for card in cards:
         check_filename(card)
         check_sections(card)
@@ -285,6 +310,7 @@ def lint(files: list[Path], allow_external_deps: bool = False,
         check_steps(card, scenarios)
         check_vague_terms(card, scenarios)
         check_open_questions(card)
+        check_pipeline_ids(card, known_pipeline_ids)
     problems = [p for card in cards for p in card.problems]
     problems += check_duplicate_ids(cards)
     by_id = cardlib.index_by_id(cards)
