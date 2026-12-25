@@ -2,7 +2,7 @@
 
 Stack-agnostic principles for a project's CI/CD and delivery pipeline, the same way the NFR baseline (`docs/story-card-contract.md` §4) holds product requirements. Each principle has a stable ID `PIPE-<AREA>-NN` and a level. Cards reference IDs in the optional frontmatter field `pipeline: [PIPE-...]` (cards reference, never restate); `scripts/lint-cards.py` rejects an ID that is not in this file.
 
-Reference implementations live in [`docs/examples/workflows/`](examples/workflows/). They are examples to copy and adapt, not installed by `install.sh`; each file's header lists the IDs it applies and what to adapt. The template's tests check every example against the `core` rules that can be read from the YAML, so an example cannot drift away from them.
+Reference implementations live in [`docs/examples/workflows/`](examples/workflows/). They are examples to copy and adapt (`install.sh` copies them into `docs/examples/workflows/` of the project, always overwritten); each file's header lists the IDs it applies and what to adapt. The template's tests check every example against the `core` rules that can be read from the YAML, so an example cannot drift away from them.
 
 ## Levels
 

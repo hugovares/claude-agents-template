@@ -599,3 +599,28 @@ def test_template_header_and_agent_carry_the_no_secret_values_rule():
     rule = "Never quote a secret, token or personal data value in a finding; cite only file:line and the kind of data."
     assert rule in TEMPLATE.read_text()
     assert rule in (REPO_ROOT / "docs" / "story-card-contract.md").read_text()
+
+
+# ---------- text from stdin (--text -) ----------
+
+def test_add_reads_text_from_stdin_without_expanding_anything(project):
+    text = 'PIPE-WFSEC-06 job `summary="$(id)"` echoes $HOME — why — fix'
+    r = run(project, "add", "--source", "baseline", "--severity", "MINOR", "--card", "-", "--ref", "-",
+            "--where", "ci.yml:3", "--text", "-", stdin=text + "\n")
+    assert r.returncode == 0, r.stderr
+    line = items(project)[-1]
+    assert "$(id)" in line and "$HOME" in line
+
+
+def test_add_with_empty_stdin_text_is_rejected(project):
+    r = run(project, "add", "--source", "human", "--severity", "MINOR", "--card", "-", "--ref", "abc1234",
+            "--where", "a.ts:1", "--text", "-", stdin="\n")
+    assert r.returncode != 0
+
+
+def test_no_recipe_passes_text_in_double_quotes():
+    """A recipe that wraps repository evidence in `--text "..."` lets the shell expand $(...), backticks and $VAR."""
+    files = [*(REPO_ROOT / ".claude").rglob("*.md"), *REPO_ROOT.glob("*.md"), *(REPO_ROOT / "docs").glob("*.md")]
+    offenders = [f"{f.relative_to(REPO_ROOT)}:{n}" for f in files
+                 for n, l in enumerate(f.read_text().splitlines(), 1) if '--text "' in l]
+    assert offenders == []

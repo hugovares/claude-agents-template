@@ -27,7 +27,7 @@ Subcommands (default file REVIEW_INBOX.md in the working directory, --file to ch
   capture-ci [--ci-author LOGIN]   merged PRs not yet captured -> their "CI review:" comment findings, only from
                                    comments whose author is allowed (default github-actions; repeatable flag, or
                                    REVIEW_INBOX_CI_AUTHORS, comma-separated)
-  add --source S --severity V --card ID --ref R --where FILE:LINE --text T   manual entry (also how
+  add --source S --severity V --card ID --ref R --where FILE:LINE --text T   manual entry (T = - reads it from stdin; also how
                                    /assess-pipeline records a baseline gap: --source baseline --card - --ref -; a gap
                                    already open or triaged is skipped, so a re-run adds nothing)
   triage RI-NNN (--promoted CARD | --discarded REASON | --merged RI-NNN)     human decision
@@ -383,6 +383,8 @@ def cmd_add(inbox: Inbox, args: argparse.Namespace) -> int:
     if args.severity in ("BLOCKER", "MAJOR") and args.severity not in SEVERITIES_BY_SOURCE.get(args.source, ()):
         raise InboxError(f"{args.severity} enters the inbox only from ci-review"
                          f"{' and baseline (MAJOR)' if args.severity == 'MAJOR' else ''}: a local BLOCKER/MAJOR goes back for rework")
+    if args.text == "-":  # text from stdin: a recipe pipes repository evidence through a quoted heredoc, never the shell
+        args.text = sys.stdin.read()
     if not clean(args.text, "") or not clean(args.where, ""):
         raise InboxError("--where and --text must not be empty")
     result = add_finding(inbox, Finding(args.severity, args.where, args.text), args.source, args.card, args.ref)
@@ -570,7 +572,7 @@ def build_parser() -> argparse.ArgumentParser:
     add.add_argument("--card", required=True, help="card ID, or - when none")
     add.add_argument("--ref", required=True, help="commit sha or #PR")
     add.add_argument("--where", required=True, help="file:line")
-    add.add_argument("--text", required=True)
+    add.add_argument("--text", required=True, help="the finding, or - to read it from stdin")
     triage = sub.add_parser("triage", help="the human's decision on an open item")
     triage.add_argument("id")
     group = triage.add_mutually_exclusive_group(required=True)

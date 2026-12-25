@@ -348,14 +348,23 @@ def test_reinstall_overwrites_the_review_inbox_script_but_not_the_inbox(tmp_path
     assert script.read_text() == (REPO_ROOT / "scripts" / "review-inbox.py").read_text()
 
 
-def test_pipeline_baseline_is_copied_and_always_overwritten_but_examples_are_not(tmp_path):
+def test_pipeline_baseline_and_example_workflows_are_copied_and_always_overwritten(tmp_path):
     install(tmp_path)
     baseline = tmp_path / "docs" / "pipeline-baseline.md"
     assert baseline.read_text() == (REPO_ROOT / "docs" / "pipeline-baseline.md").read_text()
     baseline.write_text("stale")
     install(tmp_path)
     assert baseline.read_text() == (REPO_ROOT / "docs" / "pipeline-baseline.md").read_text()
-    assert not (tmp_path / "docs" / "examples").exists()
+    src = REPO_ROOT / "docs" / "examples" / "workflows"
+    copied = tmp_path / "docs" / "examples" / "workflows"
+    names = sorted(p.name for p in src.iterdir())
+    assert names and sorted(p.name for p in copied.iterdir()) == names
+    stale = copied / names[0]
+    stale.write_text("stale")
+    install(tmp_path)
+    assert stale.read_text() == (src / names[0]).read_text()
+    assert [p.name for p in (tmp_path / "docs" / "examples").iterdir()] == ["workflows"]  # not eslint/
+    assert not (tmp_path / "cards").exists() or not list((tmp_path / "cards").glob("INFRA-*"))  # no r0 cards
 
 
 # ---------- suggested R0 cards (--with-r0 / --without-r0) ----------

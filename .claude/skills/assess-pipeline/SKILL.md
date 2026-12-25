@@ -23,7 +23,13 @@ You compare this project's pipeline with `docs/pipeline-baseline.md` and report 
 5. **Print the table**, grouped by level (`core`, then `recommended`, then `optional`), one row per ID: `ID | status | evidence (file:line) | effort`. Under it: counts per level and status, the commit assessed, and the IDs you could not assess and how the human can check them (for example "branch protection: ask the code host").
 6. **Capture the gaps** (steps 2–3 gaps only; `met (by decision)`, `unknown` and `not applicable` are never captured):
    - `core` gap → severity `MAJOR`; `recommended` gap → `MINOR`; `optional` gap → not captured (table only). `BLOCKER` is never used.
-   - One call per gap (per violation for the script's rules): `python3 scripts/review-inbox.py add --source baseline --severity <MAJOR|MINOR> --card - --ref - --where <file:line> --text "<PIPE-ID> <problem> — <why it matters> — <fix> (effort S|M)"`. `--where` is the evidence, or the file that should hold the missing piece (for example `.github/workflows/ci.yml:1`). The text before the first ` — ` is the problem the dedup compares: start it with the ID and keep it stable between runs (no counts, no dates), and put why and fix after it.
+   - One call per gap (per violation for the script's rules), with the text on stdin through a **quoted** heredoc:
+     ```bash
+     python3 scripts/review-inbox.py add --source baseline --severity <MAJOR|MINOR> --card - --ref - --where <file:line> --text - <<'EOF'
+     <PIPE-ID> <problem> — <why it matters> — <fix> (effort S|M)
+     EOF
+     ```
+     The text quotes repository evidence, and the shell still expands `$(...)`, backticks and `$VAR` inside double quotes, so a quoted workflow snippet would run a command or leak an environment value into the committed `REVIEW_INBOX.md`; `<<'EOF'` expands nothing. Never put evidence inside double quotes on the command line. `--where` is the evidence, or the file that should hold the missing piece (for example `.github/workflows/ci.yml:1`). The text before the first ` — ` is the problem the dedup compares: start it with the ID and keep it stable between runs (no counts, no dates), and put why and fix after it.
    - The script skips a gap already open or already triaged, so **running the assessment again adds nothing new**. Report its tally (`added`, `skipped`) from its own output.
 7. **Close.** Say that triage decides: `python3 scripts/review-inbox.py status` tells when it is due, and each item ends `promoted`, `discarded` or `merged`. List nothing as "to do". Do not commit; `REVIEW_INBOX.md` is the human's to review.
 
