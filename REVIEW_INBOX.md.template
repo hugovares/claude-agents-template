@@ -1,7 +1,7 @@
 # Review Inbox
 
 Findings from code review that triggered no rework: the local `code-reviewer`'s MINOR and DOUBT,
-and every finding of the optional CI reviewer. Agents capture, only the human decides what becomes
+every finding of the optional CI reviewer, and the gaps `/assess-pipeline` finds against `docs/pipeline-baseline.md`. Agents capture, only the human decides what becomes
 a card (`docs/story-card-contract.md` §9.1). Items are written only by `scripts/review-inbox.py`
 (`add-local`, `capture-ci`, `add`, `triage`) — never format a line by hand. `python3
 scripts/review-inbox.py status` (also the last line of `scripts/cards-status.py`) says when triage is due.
@@ -12,8 +12,8 @@ Line format, fields separated by ` | ` (`-` when empty; the text is last):
     - RI-007 | 2026-12-25 | code-review | MINOR | CAT-002 | a1b2c3d | src/cart.ts:42 | - | <finding text>
       id       date         source        severity card      ref       file:line        marks  text
 
-- source: `code-review` | `ci-review` | `human`
-- severity: `MINOR` | `DOUBT` | `BLOCKER` | `MAJOR` (the last two only from `ci-review`: a local BLOCKER/MAJOR always goes back for rework)
+- source: `code-review` | `ci-review` | `baseline` | `human`
+- severity: `MINOR` | `DOUBT` | `BLOCKER` | `MAJOR` (BLOCKER only from `ci-review`; MAJOR from `ci-review` and `baseline`: a local BLOCKER/MAJOR always goes back for rework). A `baseline` item is a pipeline gap, not a defect in a diff: MAJOR for a `core` gap, MINOR for a `recommended` one, never BLOCKER; its card and ref are `-` (so an assessment run again never marks the gap `repeated`), and a gap you already triaged is not captured again
 - ref: commit sha, or `#<PR number>` for a CI finding
 - marks: `repeated: <card> <ref>; ...` when the same finding came again — the signal that a lint rule or a test is worth adding. Dedup is deterministic: same file and same normalized *problem* (the text before the first ` — `: lowercase, spaces collapsed, trailing punctuation dropped); why and fix are kept in the line but not compared. It only catches the same problem worded the same way — **you spot paraphrased repeats during triage** (`triage --merged RI-NNN`)
 - Triaged lines keep their line and add a last field: `promoted: <CARD-ID>`, `discarded: <reason>` or `merged: RI-NNN`

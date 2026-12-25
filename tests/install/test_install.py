@@ -4,13 +4,17 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = REPO_ROOT / "scripts" / "install.sh"
 REQ_WARNING = "requirements-dev.txt already exists"
 
 
-def install(target: Path) -> subprocess.CompletedProcess:
-    result = subprocess.run(["bash", str(SCRIPT), str(target)], capture_output=True, text=True)
+def install(target: Path, *flags: str) -> subprocess.CompletedProcess:
+    """Run install.sh with stdin closed, as an agent or CI does: it must never wait for an answer."""
+    result = subprocess.run(["bash", str(SCRIPT), *flags, str(target)], capture_output=True, text=True,
+                            stdin=subprocess.DEVNULL, timeout=120)
     assert result.returncode == 0, result.stderr
     return result
 
@@ -352,3 +356,119 @@ def test_pipeline_baseline_is_copied_and_always_overwritten_but_examples_are_not
     install(tmp_path)
     assert baseline.read_text() == (REPO_ROOT / "docs" / "pipeline-baseline.md").read_text()
     assert not (tmp_path / "docs" / "examples").exists()
+
+
+# ---------- suggested R0 cards (--with-r0 / --without-r0) ----------
+
+R0_SRC = REPO_ROOT / "examples" / "cards" / "r0"
+R0_NAMES = sorted(p.name for p in R0_SRC.glob("*.md"))
+
+
+def cards_in(target: Path) -> list[str]:
+    return sorted(p.name for p in (target / "cards").glob("*.md"))
+
+
+def install_on_terminal(target: Path, answer: str) -> subprocess.CompletedProcess:
+    """Run install.sh with a pseudo-terminal as stdin, the way a person runs it, typing `answer`."""
+    import pty
+    master, slave = pty.openpty()
+    try:
+        os.write(master, answer.encode())
+        result = subprocess.run(["bash", str(SCRIPT), str(target)], capture_output=True, text=True,
+                                stdin=slave, timeout=60)
+    finally:
+        os.close(master)
+        os.close(slave)
+    assert result.returncode == 0, result.stderr
+    return result
+
+
+def test_check_pipeline_script_is_installed_executable_and_runs(tmp_path):
+    result = install(tmp_path)
+    script = tmp_path / "scripts" / "check-pipeline.py"
+    assert script.read_text() == (REPO_ROOT / "scripts" / "check-pipeline.py").read_text()
+    assert script.stat().st_mode & 0o111 and "scripts/check-pipeline.py" in result.stdout
+    assert (tmp_path / ".claude" / "skills" / "assess-pipeline" / "SKILL.md").is_file()
+    run = subprocess.run([sys.executable, str(script), "--json", str(tmp_path)], capture_output=True, text=True)
+    assert run.returncode == 0 and json.loads(run.stdout)["workflows"] == []
+
+
+def test_with_r0_copies_the_cards_into_an_empty_cards_dir_and_they_lint(tmp_path):
+    result = install(tmp_path, "--with-r0")
+    assert cards_in(tmp_path) == R0_NAMES and len(R0_NAMES) >= 10
+    assert (tmp_path / "cards" / ".gitkeep").exists()
+    assert "copied the suggested R0 cards" in result.stdout
+    lint = subprocess.run([sys.executable, str(REPO_ROOT / "scripts" / "lint-cards.py"), str(tmp_path / "cards")],
+                          capture_output=True, text=True)
+    assert lint.returncode == 0, lint.stdout
+
+
+def test_with_r0_is_refused_when_cards_already_exist_and_the_card_is_kept(tmp_path):
+    (tmp_path / "cards").mkdir()
+    mine = tmp_path / "cards" / "CAT-001-mine.md"
+    mine.write_text("my card\n")
+    result = install(tmp_path, "--with-r0")
+    assert cards_in(tmp_path) == ["CAT-001-mine.md"] and mine.read_text() == "my card\n"
+    assert "--with-r0 skipped: cards/ already holds cards" in result.stdout
+
+
+def test_with_r0_twice_does_not_overwrite_cards_the_human_edited(tmp_path):
+    install(tmp_path, "--with-r0")
+    edited = tmp_path / "cards" / R0_NAMES[0]
+    edited.write_text("edited by the human\n")
+    result = install(tmp_path, "--with-r0")
+    assert edited.read_text() == "edited by the human\n"
+    assert "skipped" in result.stdout
+
+
+def test_without_r0_never_copies_never_asks_and_is_silent_about_it(tmp_path):
+    result = install(tmp_path, "--without-r0")
+    assert cards_in(tmp_path) == [] and "R0" not in result.stdout
+
+
+def test_both_flags_together_are_a_usage_error_and_install_nothing(tmp_path):
+    result = subprocess.run(["bash", str(SCRIPT), "--with-r0", "--without-r0", str(tmp_path)], capture_output=True,
+                            text=True, stdin=subprocess.DEVNULL)
+    assert result.returncode == 2 and "cannot be used together" in result.stderr and "Usage:" in result.stderr
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_unknown_option_and_two_targets_are_usage_errors(tmp_path):
+    for args in (["--bogus", str(tmp_path)], [str(tmp_path), str(tmp_path)]):
+        result = subprocess.run(["bash", str(SCRIPT), *args], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+        assert result.returncode == 2 and "Usage:" in result.stderr
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_no_flag_without_a_terminal_copies_nothing_prints_the_hint_and_does_not_hang(tmp_path):
+    result = install(tmp_path)  # stdin is /dev/null; install() has a timeout, so a prompt would fail the test
+    assert cards_in(tmp_path) == []
+    hints = [l for l in result.stdout.splitlines() if "--with-r0" in l]
+    assert len(hints) == 1 and "no terminal" in hints[0]
+
+
+def test_no_flag_with_a_pipe_as_stdin_behaves_like_no_terminal(tmp_path):
+    result = subprocess.run(["bash", str(SCRIPT), str(tmp_path)], input="y\n", capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0 and cards_in(tmp_path) == [] and "no terminal" in result.stdout
+
+
+def test_no_flag_with_existing_cards_says_nothing_about_r0(tmp_path):
+    (tmp_path / "cards").mkdir()
+    (tmp_path / "cards" / "CAT-001-mine.md").write_text("x\n")
+    result = install(tmp_path)
+    assert "R0" not in result.stdout and cards_in(tmp_path) == ["CAT-001-mine.md"]
+    result = install_on_terminal(tmp_path, "y\n")  # even on a terminal: cards exist, so no question
+    assert "Add the suggested R0 cards" not in result.stdout and cards_in(tmp_path) == ["CAT-001-mine.md"]
+
+
+def test_no_flag_on_a_terminal_answered_y_copies_the_cards(tmp_path):
+    result = install_on_terminal(tmp_path, "y\n")
+    assert "Add the suggested R0 cards to cards/? [y/N]" in result.stdout
+    assert cards_in(tmp_path) == R0_NAMES
+
+
+@pytest.mark.parametrize("answer", ["n\n", "\n", "maybe\n"])
+def test_no_flag_on_a_terminal_answered_n_or_nothing_copies_nothing(tmp_path, answer):
+    result = install_on_terminal(tmp_path, answer)
+    assert "Add the suggested R0 cards to cards/? [y/N]" in result.stdout
+    assert cards_in(tmp_path) == [] and "R0 cards not added" in result.stdout

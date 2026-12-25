@@ -4,7 +4,9 @@ The checkers below turn every `core` rule that can be read from the YAML into co
 each example, and on deliberately broken copies, so a new example that breaks a core rule fails
 the suite, and a checker that stopped detecting something fails it too."""
 import copy
+import importlib.util
 import re
+import sys
 from pathlib import Path
 
 import pytest
@@ -20,9 +22,19 @@ ROW_RE = re.compile(r"^\|\s*`(" + ID_RE.pattern + r")`\s*\|\s*(core|recommended|
 AREAS = {"GATE", "WFSEC", "IAC", "DEPLOY", "REVIEW", "MAIN", "OBS", "COST"}
 # Names that identify the real project the examples were generalized from, or a vendor stack.
 FORBIDDEN = re.compile(r"virah|hugovares|storelab|vercel|neon|sentry|INFRA-0|team_[0-9a-zA-Z]{6,}", re.IGNORECASE)
-APPLY_RE = re.compile(r"\b(terraform|tofu)\b[^\n]*\b(apply|destroy)\b", re.IGNORECASE)
 DRAFT_GATE = "github.event.pull_request.draft == false"
-FORK_GATE = "github.event.pull_request.head.repo.full_name == github.repository"
+
+
+def _load_checker():
+    """scripts/check-pipeline.py (hyphenated name, so not importable directly)."""
+    spec = importlib.util.spec_from_file_location("check_pipeline", REPO_ROOT / "scripts" / "check-pipeline.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["check_pipeline"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+checker = _load_checker()
 
 
 def baseline_levels() -> dict[str, str]:
@@ -34,41 +46,16 @@ def load(path: Path) -> tuple[dict, str]:
     return yaml.safe_load(text), text
 
 
-def triggers(workflow: dict) -> dict:
-    on = workflow.get("on", workflow.get(True))  # PyYAML reads the bare key `on` as True
-    return on if isinstance(on, dict) else {k: None for k in (on if isinstance(on, list) else [on])}
-
-
 def uses_secrets(job: dict) -> bool:
-    text = yaml.safe_dump(job)
-    return "secrets." in text or "github.token" in text
+    return checker.uses_secrets(job)
 
 
 def core_violations(workflow: dict, text: str) -> list[str]:
-    """Violations of the core rules readable from a workflow, as `PIPE-ID: detail`."""
-    found: list[str] = []
-    on = triggers(workflow)
-    if "pull_request_target" in on:
-        found.append("PIPE-WFSEC-02: uses pull_request_target")
-    if "permissions" not in workflow:
-        found.append("PIPE-WFSEC-01: no top-level permissions")
-    if APPLY_RE.search(text):
-        found.append("PIPE-IAC-02: contains terraform/tofu apply or destroy")
-    for name, job in workflow.get("jobs", {}).items():
-        if "timeout-minutes" not in job:
-            found.append(f"PIPE-WFSEC-06: job {name} has no timeout-minutes")
-        for step in job.get("steps", []):
-            run = step.get("run", "")
-            if "${{" in run:
-                found.append(f"PIPE-WFSEC-08: job {name} interpolates an expression into a run script")
-            if "uses" in step and str(step["uses"]).startswith("actions/checkout") and uses_secrets(job):
-                if step.get("with", {}).get("persist-credentials") is not False:
-                    found.append(f"PIPE-WFSEC-03: job {name} checks out with credentials and uses secrets")
-        if "pull_request" in on and uses_secrets(job):
-            gate = str(job.get("if", ""))
-            if DRAFT_GATE not in gate or FORK_GATE not in gate:
-                found.append(f"PIPE-WFSEC-04: job {name} uses secrets on pull_request without the draft and fork gate")
-    return found
+    """Violations of the core rules readable from a workflow, as `PIPE-ID: detail`.
+
+    The rules live in scripts/check-pipeline.py (one implementation, also run on real projects);
+    this suite only feeds it the template's examples and deliberately broken copies of them."""
+    return [f"{v.id}: {v.message}" for v in checker.check_workflow(workflow, text)]
 
 
 # ---------- the baseline document ----------
@@ -90,11 +77,13 @@ def test_baseline_has_core_recommended_and_optional_and_core_rules_the_tests_rel
         assert levels[core] == "core", core
 
 
-def test_baseline_rules_name_no_project_and_points_to_the_next_round():
+def test_baseline_rules_name_no_project_and_describe_both_adoption_paths():
     text = BASELINE.read_text()
     rules = text[: text.index("## Origin")]
     assert not FORBIDDEN.search(rules)
-    assert "/assess-pipeline" in text[text.index("## Planned"):]
+    adopting = text[text.index("## Adopting the baseline"):]
+    assert "examples/cards/r0/" in adopting and "/assess-pipeline" in adopting and "scripts/check-pipeline.py" in adopting
+    assert "## Planned" not in text
 
 
 # ---------- the example workflows ----------

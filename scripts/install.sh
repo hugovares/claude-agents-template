@@ -1,10 +1,35 @@
 #!/usr/bin/env bash
 # One-time copy of this template into another project — no submodule required.
-# Usage: ./scripts/install.sh /path/to/my-new-project
+# Usage: ./scripts/install.sh [--with-r0 | --without-r0] [/path/to/my-new-project]
+#   --with-r0     copy the suggested R0 backlog (examples/cards/r0/*.md) into cards/, only when cards/
+#                 holds no card yet (otherwise it says it skipped, and why)
+#   --without-r0  never copy it and never ask
+#   neither       cards/ already holds a card: say nothing (an existing project being synced);
+#                 cards/ is empty and stdin is a terminal: ask, default no;
+#                 stdin is not a terminal (an agent, a pipe, CI): copy nothing, print a hint, never wait
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-TARGET_DIR="${1:-.}"
+USAGE="Usage: $0 [--with-r0 | --without-r0] [/path/to/project]"
+WITH_R0=0
+WITHOUT_R0=0
+TARGET_DIR=""
+for arg in "$@"; do
+  case "$arg" in
+    --with-r0) WITH_R0=1 ;;
+    --without-r0) WITHOUT_R0=1 ;;
+    -*) echo "Unknown option '$arg'." >&2; echo "$USAGE" >&2; exit 2 ;;
+    *)
+      if [ -n "$TARGET_DIR" ]; then echo "Only one target directory is allowed." >&2; echo "$USAGE" >&2; exit 2; fi
+      TARGET_DIR="$arg" ;;
+  esac
+done
+if [ "$WITH_R0" = 1 ] && [ "$WITHOUT_R0" = 1 ]; then
+  echo "--with-r0 and --without-r0 cannot be used together." >&2
+  echo "$USAGE" >&2
+  exit 2
+fi
+TARGET_DIR="${TARGET_DIR:-.}"
 
 if [ ! -d "$TARGET_DIR" ]; then
   echo "Target directory '$TARGET_DIR' does not exist." >&2
@@ -92,7 +117,9 @@ cp "$SCRIPT_DIR/scripts/session-metrics.py" "$TARGET_DIR/scripts/session-metrics
 cp "$SCRIPT_DIR/scripts/qa-checkout.sh" "$TARGET_DIR/scripts/qa-checkout.sh"
 cp "$SCRIPT_DIR/scripts/session-tokens.py" "$TARGET_DIR/scripts/session-tokens.py"
 cp "$SCRIPT_DIR/scripts/review-inbox.py" "$TARGET_DIR/scripts/review-inbox.py"
-chmod +x "$TARGET_DIR/scripts/lint-cards.py" "$TARGET_DIR/scripts/cards-status.py" "$TARGET_DIR/scripts/session-metrics.py" "$TARGET_DIR/scripts/qa-checkout.sh" "$TARGET_DIR/scripts/session-tokens.py" "$TARGET_DIR/scripts/review-inbox.py"
+cp "$SCRIPT_DIR/scripts/check-pipeline.py" "$TARGET_DIR/scripts/check-pipeline.py"
+chmod +x "$TARGET_DIR/scripts/lint-cards.py" "$TARGET_DIR/scripts/cards-status.py" "$TARGET_DIR/scripts/session-metrics.py" "$TARGET_DIR/scripts/qa-checkout.sh" "$TARGET_DIR/scripts/session-tokens.py" "$TARGET_DIR/scripts/review-inbox.py" "$TARGET_DIR/scripts/check-pipeline.py"
+echo "  - copied scripts/check-pipeline.py (core rules of docs/pipeline-baseline.md read from .github/workflows, used by the /assess-pipeline skill; reports, never blocks; always overwritten — template-owned)"
 echo "  - copied scripts/review-inbox.py (the only writer of REVIEW_INBOX.md items: capture of review findings, triage, status; always overwritten — template-owned)"
 echo "  - copied scripts/session-tokens.py (measured token usage of a session and its subagents for SESSION_LOG.md; always overwritten — template-owned)"
 echo "  - copied scripts/qa-checkout.sh (clean checkout outside the repo for product-qa-reviewer's gates; always overwritten — template-owned)"
@@ -157,6 +184,31 @@ else
   mkdir "$TARGET_DIR/cards"
   touch "$TARGET_DIR/cards/.gitkeep"
   echo "  - created empty cards/ (with .gitkeep) — one story card per file, see docs/story-card-contract.md"
+fi
+
+# Suggested R0 backlog (examples/cards/r0/): copied only into a cards/ that holds no card yet.
+R0_SRC="$SCRIPT_DIR/examples/cards/r0"
+cards_hold_a_card() { [ -n "$(find "$TARGET_DIR/cards" -type f -name '*.md' 2>/dev/null | head -n 1)" ]; }
+copy_r0() {
+  cp "$R0_SRC"/*.md "$TARGET_DIR/cards/"
+  echo "  - copied the suggested R0 cards into cards/ ($(ls "$R0_SRC"/*.md | wc -l | tr -d ' ') cards): prune what the project doesn't need (each card's Notes has a 'Prune if:' line), then run scripts/lint-cards.py"
+}
+if [ "$WITHOUT_R0" = 1 ]; then
+  :  # never copy, never ask
+elif cards_hold_a_card; then
+  [ "$WITH_R0" = 1 ] && echo "  - --with-r0 skipped: cards/ already holds cards, and the R0 cards would collide with their IDs; copy examples/cards/r0/*.md by hand if you want them"
+elif [ "$WITH_R0" = 1 ]; then
+  copy_r0
+elif [ -t 0 ]; then
+  printf "Add the suggested R0 cards to cards/? [y/N] "
+  answer=""
+  read -r answer || true
+  case "$answer" in
+    [yY] | [yY][eE][sS]) copy_r0 ;;
+    *) echo "  - R0 cards not added (re-run with --with-r0 to add them)" ;;
+  esac
+else
+  echo "  - R0 cards not added (no terminal to ask): run with --with-r0 to add the suggested R0 cards to cards/"
 fi
 
 cp "$SCRIPT_DIR/SESSION_LOG.md.template" "$TARGET_DIR/SESSION_LOG.md.template"

@@ -10,8 +10,10 @@ last, so it may hold anything but " | ", which is rewritten to " / "):
     - RI-007 | 2026-12-25 | code-review | MINOR | CAT-002 | a1b2c3d | src/cart.ts:42 | - | <text>
       id       date         source        severity card      ref       file:line        marks  text
 
-  source   code-review | ci-review | human
-  severity MINOR | DOUBT | BLOCKER | MAJOR (BLOCKER/MAJOR only from ci-review: a local one goes back for rework)
+  source   code-review | ci-review | baseline | human
+  severity MINOR | DOUBT | BLOCKER | MAJOR (BLOCKER only from ci-review; MAJOR only from ci-review and baseline:
+           a local BLOCKER/MAJOR goes back for rework. `baseline` — a gap found by /assess-pipeline against
+           docs/pipeline-baseline.md — uses MAJOR for a core gap and MINOR for a recommended one, never BLOCKER)
   ref      commit sha, or #<PR number> for a ci-review item
   marks    "-" or "repeated: <card> <ref>; <card> <ref>" (the same finding seen again)
   Triaged lines keep that line and add a tenth field: "promoted: <CARD-ID>" | "discarded: <reason>" | "merged: RI-NNN".
@@ -25,7 +27,9 @@ Subcommands (default file REVIEW_INBOX.md in the working directory, --file to ch
   capture-ci [--ci-author LOGIN]   merged PRs not yet captured -> their "CI review:" comment findings, only from
                                    comments whose author is allowed (default github-actions; repeatable flag, or
                                    REVIEW_INBOX_CI_AUTHORS, comma-separated)
-  add --source S --severity V --card ID --ref R --where FILE:LINE --text T   manual entry
+  add --source S --severity V --card ID --ref R --where FILE:LINE --text T   manual entry (also how
+                                   /assess-pipeline records a baseline gap: --source baseline --card - --ref -; a gap
+                                   already open or triaged is skipped, so a re-run adds nothing)
   triage RI-NNN (--promoted CARD | --discarded REASON | --merged RI-NNN)     human decision
   status                           counts, and "triage due" when open > 10 or any item is repeated
 
@@ -62,8 +66,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 DEFAULT_FILE = "REVIEW_INBOX.md"
-SOURCES = ("code-review", "ci-review", "human")
+SOURCES = ("code-review", "ci-review", "baseline", "human")
 SEVERITIES = ("MINOR", "DOUBT", "BLOCKER", "MAJOR")
+# Severities a source may add by hand: BLOCKER only from the CI review, MAJOR also from a baseline
+# assessment; a local BLOCKER/MAJOR always goes back for rework instead.
+SEVERITIES_BY_SOURCE = {"ci-review": SEVERITIES, "baseline": ("MAJOR", "MINOR")}
 LOCAL_SEVERITIES = ("MINOR", "DOUBT")
 SEP = " | "
 TRIAGE_DUE_OPEN = 10
@@ -225,6 +232,12 @@ def today() -> str:
 def add_finding(inbox: Inbox, finding: Finding, source: str, card: str, ref: str) -> str:
     """Append the finding, or mark the open item it repeats. Returns 'added', 'repeated' or 'skipped'."""
     card, ref = clean(card), clean(ref)
+    if source == "baseline":
+        # A gap the human already triaged (promoted, discarded, merged) must not come back on the next assessment.
+        for _, item in inbox.items(TRIAGED):
+            if item.source == "baseline" and file_path(item.where) == file_path(finding.where) \
+                    and normalize(item.text) == normalize(finding.text):
+                return "skipped"
     for index, item in inbox.items(OPEN):
         if file_path(item.where) == file_path(finding.where) and normalize(item.text) == normalize(finding.text):
             if (item.card, item.ref) == (card, ref) or f"{card} {ref}" in item.marks:
@@ -365,8 +378,11 @@ def cmd_add_local(inbox: Inbox, args: argparse.Namespace) -> int:
 
 
 def cmd_add(inbox: Inbox, args: argparse.Namespace) -> int:
-    if args.severity in ("BLOCKER", "MAJOR") and args.source != "ci-review":
-        raise InboxError(f"{args.severity} enters the inbox only from ci-review: a local BLOCKER/MAJOR goes back for rework")
+    if args.source == "baseline" and args.severity not in SEVERITIES_BY_SOURCE["baseline"]:
+        raise InboxError(f"{args.severity} is not used by baseline items: MAJOR for a core gap, MINOR for a recommended one")
+    if args.severity in ("BLOCKER", "MAJOR") and args.severity not in SEVERITIES_BY_SOURCE.get(args.source, ()):
+        raise InboxError(f"{args.severity} enters the inbox only from ci-review"
+                         f"{' and baseline (MAJOR)' if args.severity == 'MAJOR' else ''}: a local BLOCKER/MAJOR goes back for rework")
     if not clean(args.text, "") or not clean(args.where, ""):
         raise InboxError("--where and --text must not be empty")
     result = add_finding(inbox, Finding(args.severity, args.where, args.text), args.source, args.card, args.ref)

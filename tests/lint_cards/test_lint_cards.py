@@ -29,6 +29,11 @@ def run(linter, path, allow_external_deps=False):
     return linter.lint(linter.collect_files([str(path)]), allow_external_deps)
 
 
+def example_files(linter):
+    """The sample cards in examples/cards/ itself: r0/ is a separate set (tests/r0_cards/) with its own IDs."""
+    return sorted(p for p in EXAMPLES.glob("*.md"))
+
+
 def errors(problems):
     return [p for p in problems if not p.warning]
 
@@ -38,7 +43,7 @@ def test_valid_fixtures_have_no_problems(linter):
 
 
 def test_examples_pass_with_external_deps_allowed(linter):
-    problems = run(linter, EXAMPLES, allow_external_deps=True)
+    problems = linter.lint(example_files(linter), allow_external_deps=True)
     assert errors(problems) == []
     # The examples depend on CAT-001, CHK-001 and CHK-002, which are not in the set.
     assert sorted(p.message.split()[1].rstrip(",") for p in problems) == ["CAT-001", "CHK-001", "CHK-002"]
@@ -46,7 +51,7 @@ def test_examples_pass_with_external_deps_allowed(linter):
 
 
 def test_examples_fail_rule_g_by_default(linter):
-    problems = run(linter, EXAMPLES)
+    problems = linter.lint(example_files(linter))
     assert [p.rule for p in errors(problems)] == ["g/missing-dep"] * 3
 
 
@@ -133,7 +138,7 @@ def cli(*args):
 
 
 def test_cli_exit_codes_and_output_format():
-    ok = cli("--allow-external-deps", EXAMPLES)
+    ok = cli("--allow-external-deps", *sorted(EXAMPLES.glob("*.md")))  # r0/ is a separate set
     assert ok.returncode == 0
     assert ok.stdout.splitlines()[-1] == "3 cards, 0 errors, 3 warnings"
 

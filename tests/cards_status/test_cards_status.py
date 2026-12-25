@@ -1,4 +1,5 @@
 import importlib.util
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -89,8 +90,10 @@ def test_in_progress_and_done_cards_are_not_listed_as_candidates(board):
     assert not listed & {"CART-202", "CART-204"}
 
 
-def test_examples(status):
-    result = cli(EXAMPLES)
+def test_examples(status, tmp_path):
+    for sample in EXAMPLES.glob("*.md"):  # the sample cards only: r0/ is a separate set with its own IDs
+        shutil.copy(sample, tmp_path / sample.name)
+    result = cli(tmp_path)
     assert result.returncode == 0
     assert section(result.stdout, "Ready to start") == ["(none)"]
     assert by_id(section(result.stdout, "Not ready")) == {

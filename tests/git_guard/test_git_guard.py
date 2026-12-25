@@ -295,7 +295,7 @@ def test_install_twice_keeps_project_hook_and_registers_guard_once(tmp_path):
     (tmp_path / ".claude" / "settings.json").write_text(
         json.dumps({"hooks": {"PreToolUse": [own_hook]}}), encoding="utf-8")
     for _ in range(2):
-        subprocess.run(["bash", str(INSTALL), str(tmp_path)], check=True, capture_output=True)
+        subprocess.run(["bash", str(INSTALL), str(tmp_path)], check=True, capture_output=True, stdin=subprocess.DEVNULL)
     settings = json.loads((tmp_path / ".claude" / "settings.json").read_text(encoding="utf-8"))
     commands = [h["command"] for g in settings["hooks"]["PreToolUse"] for h in g["hooks"]]
     assert commands.count("./format.sh") == 1
@@ -422,7 +422,7 @@ def test_install_twice_replaces_commit_guard_with_git_guard(tmp_path):
     (tmp_path / ".claude" / "settings.json").write_text(
         json.dumps({"hooks": {"PreToolUse": [own_hook, old_guard]}}), encoding="utf-8")
     for _ in range(2):
-        subprocess.run(["bash", str(INSTALL), str(tmp_path)], check=True, capture_output=True)
+        subprocess.run(["bash", str(INSTALL), str(tmp_path)], check=True, capture_output=True, stdin=subprocess.DEVNULL)
     text = (tmp_path / ".claude" / "settings.json").read_text(encoding="utf-8")
     commands = [h["command"] for g in json.loads(text)["hooks"]["PreToolUse"] for h in g["hooks"]]
     assert commands == ["./format.sh", GUARD_COMMAND,

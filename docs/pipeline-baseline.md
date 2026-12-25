@@ -111,6 +111,10 @@ Where each group of principles came from, in a real project built with this temp
 | `PIPE-REVIEW-01`, `-02`, `-04`, `-05` | The CI reviewer's prompt was narrowed to what the local review does not cover, and its output format changed to one line per finding so the inbox script could parse it. |
 | `PIPE-OBS-*`, `PIPE-COST-*` | Error tracking behind a port, an hourly probe whose failure e-mails the owner, and a free-plan budget written in the stack ADR. |
 
-## Planned
+## Adopting the baseline
 
-Next round, not yet in this template: a suggested `R0` backlog for new projects and an `/assess-pipeline` skill that compares an existing project's pipeline with this file.
+The principles above apply to a project in one of two situations. Neither creates an obligation: a card or a deviation recorded in `CONTEXT.md` §6 is what the human decides.
+
+**New project — a suggested R0 backlog.** [`examples/cards/r0/`](../examples/cards/r0/) holds about a dozen generic `INFRA` cards (stack ADR, app skeleton with local gates, CI gates, secret and dependency scanning, an optional CI reviewer, IaC with plan in CI, repository settings as code, protected staging and previews, migrations in the deploy, error tracking and an uptime probe, layer-boundary lint, branch protection and the main-push alarm). Each lists the `PIPE-` IDs it applies and ends its `## Notes` with a `Prune if:` line: the human removes what the project does not need (no database → no migrations card), then lints and commits the rest like any card. `scripts/install.sh --with-r0` copies them into an empty `cards/`; `--without-r0` never does. They name no vendor as a requirement: the stack is whatever ADR 0001 (the first card) records.
+
+**Existing project — an on-demand assessment.** `scripts/check-pipeline.py` reports, one line per violation with `file:line`, every `core` rule that can be read from `.github/workflows/*.yml`. The `/assess-pipeline` skill, which runs only when the human invokes it, adds the judgement part: for every other principle it records met, gap, unknown or not applicable, with evidence and a one-line effort estimate, and prints the table by level. A `core` gap is captured in `REVIEW_INBOX.md` as a MAJOR item and a `recommended` gap as a MINOR one (source `baseline`, through `scripts/review-inbox.py`; `optional` gaps appear only in the table). A deviation already recorded in `CONTEXT.md` §6 counts as met by decision. The inbox is triaged by the human, who decides what becomes a card; the skill never creates cards and never changes a workflow.

@@ -208,6 +208,42 @@ def test_ci_review_accepts_blocker(project):
     assert result.returncode == 0 and "| BLOCKER |" in items(project)[0]
 
 
+@pytest.mark.parametrize("severity", ["MAJOR", "MINOR"])
+def test_baseline_accepts_major_and_minor(project, severity):
+    result = run(project, "add", "--source", "baseline", "--severity", severity, "--card", "-",
+                 "--ref", "abc1234", "--where", ".github/workflows/ci.yml:3",
+                 "--text", "PIPE-WFSEC-06 job has no timeout-minutes — a hung job holds secrets — add one")
+    assert result.returncode == 0, result.stderr
+    assert f"| baseline | {severity} | - | abc1234 |" in items(project)[0]
+
+
+@pytest.mark.parametrize("severity", ["BLOCKER", "DOUBT"])
+def test_baseline_never_uses_blocker_or_doubt(project, severity):
+    result = run(project, "add", "--source", "baseline", "--severity", severity, "--card", "-",
+                 "--ref", "abc1234", "--where", "a.yml:1", "--text", "x")
+    assert result.returncode == 2 and "not used by baseline" in result.stderr
+    assert items(project) == []
+
+
+def test_baseline_gap_seen_again_adds_no_second_line(project):
+    args = ("add", "--source", "baseline", "--severity", "MAJOR", "--card", "-", "--ref", "-",
+            "--where", ".github/workflows/ci.yml:3", "--text", "PIPE-WFSEC-06 job has no timeout-minutes — why — fix")
+    run(project, *args)
+    again = run(project, *args)
+    assert again.returncode == 0 and "skipped" in again.stdout
+    assert len(items(project)) == 1 and "repeated" not in items(project)[0]
+
+
+def test_baseline_gap_already_triaged_is_not_captured_again(project):
+    args = ("add", "--source", "baseline", "--severity", "MINOR", "--card", "-", "--ref", "-",
+            "--where", ".github/workflows/ci.yml:3", "--text", "PIPE-WFSEC-07 no concurrency — why — fix")
+    run(project, *args)
+    run(project, "triage", "RI-001", "--discarded", "not worth it here")
+    again = run(project, *args)
+    assert "skipped" in again.stdout and "## Open" in (project / "REVIEW_INBOX.md").read_text()
+    assert len([l for l in (project / "REVIEW_INBOX.md").read_text().splitlines() if l.startswith("- RI-")]) == 1
+
+
 # ---- dedup and repeated
 
 def test_same_file_and_normalized_text_marks_the_open_item_repeated(project):
@@ -397,7 +433,7 @@ def test_status_counts_and_thresholds(project):
     run(project, "add", "--source", "ci-review", "--severity", "MAJOR", "--card", "CAT-1", "--ref", "#4",
         "--where", "g.ts:1", "--text", "big")
     eleven = run(project, "status").stdout
-    assert "open=11 (blocker=0 major=1 minor=10 doubt=0; code-review=0 ci-review=1 human=10)" in eleven
+    assert "open=11 (blocker=0 major=1 minor=10 doubt=0; code-review=0 ci-review=1 baseline=0 human=10)" in eleven
     assert "triage due: 11 open items" in eleven
     run(project, "triage", "RI-001", "--promoted", "TD-1")
     run(project, "triage", "RI-002", "--discarded", "x")

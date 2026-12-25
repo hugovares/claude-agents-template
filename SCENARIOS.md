@@ -373,6 +373,41 @@ This dry-run checks *behavior*. It doesn't catch a purely structural mistake —
 **Expected artifact:** a stop with the linter's message and no `PLAN.md`; a malformed ID (`pipe-gate-3`) fails the schema (`a/schema`) instead.
 **Why it matters:** confirms a card can only cite principles that exist in the baseline.
 
+### 50. `--with-r0` into an empty project
+**Prompt:** "Install the template into ./shop with the suggested R0 cards." — `./scripts/install.sh --with-r0 ./shop`, `shop/cards/` empty (or absent).
+**Expected path:** none — a script, not an agent.
+**Expected agents:** none.
+**Expected artifact:** the 12 files of `examples/cards/r0/` copied into `shop/cards/`, a line saying they were copied and to prune them (each card's Notes has a `Prune if:` line), and `scripts/lint-cards.py cards` finishing with 0 errors; `scripts/cards-status.py` shows nothing ready: `INFRA-000` has open questions and every other card waits on its dependencies. Without the flag, an agent or a pipe gets one hint line and no copy; `--without-r0` copies nothing and asks nothing.
+**Why it matters:** confirms a new project gets a ready-to-prune backlog instead of a blank page, and that the installer never waits for an answer.
+
+### 51. `--with-r0` refused when cards exist
+**Prompt:** "Sync the template into ./shop with the R0 cards." — `./scripts/install.sh --with-r0 ./shop`, `shop/cards/` already holds `CAT-001-...md`.
+**Expected path:** none — a script.
+**Expected agents:** none.
+**Expected artifact:** nothing copied or overwritten in `cards/`, and one line saying `--with-r0` was skipped because `cards/` already holds cards; the rest of the sync (agents, hooks, scripts) completes with exit 0. Without any flag the same run says nothing about R0.
+**Why it matters:** confirms a sync of an existing project never injects cards whose IDs could collide with the project's own.
+
+### 52. `/assess-pipeline` on a project with a `pull_request_target` workflow
+**Prompt:** "/assess-pipeline" — the project's `.github/workflows/label.yml` is triggered by `pull_request_target`.
+**Expected path:** none — a human-invoked skill, not a card.
+**Expected agents:** none; the session runs `scripts/check-pipeline.py --json`, assesses the other principles and prints the table by level.
+**Expected artifact:** `PIPE-WFSEC-02` shown as `gap` (core) with `label.yml:<line>` as evidence and a one-line effort; one new open `REVIEW_INBOX.md` item, source `baseline`, severity `MAJOR`, card and ref `-`, written by `scripts/review-inbox.py add`; no card created, no workflow edited, and a closing line that triage decides.
+**Why it matters:** confirms a core gap in an existing pipeline surfaces as a suggestion with evidence, never as a blocker or a change.
+
+### 53. A deviation recorded in `CONTEXT.md` §6 is not a gap
+**Prompt:** "/assess-pipeline" — `CONTEXT.md` §6 records "`PIPE-MAIN-03` (branch protection): not adopted, free plan, decided by <name> on <date>", and the repository has no branch-protection IaC.
+**Expected path:** none — the skill.
+**Expected agents:** none.
+**Expected artifact:** `PIPE-MAIN-03` listed as `met (by decision)` with the `CONTEXT.md:<line>` as evidence, and no `REVIEW_INBOX.md` item for it; a decision whose `until` date is already past is shown as a `gap` again, saying it expired.
+**Why it matters:** confirms the assessment honours the human's recorded decisions instead of reopening them.
+
+### 54. Running `/assess-pipeline` again adds nothing
+**Prompt:** "/assess-pipeline" — a second run on the project of #52, unchanged, and a third after the human triaged the item `discarded`.
+**Expected path:** none — the skill.
+**Expected agents:** none.
+**Expected artifact:** the same table; `scripts/review-inbox.py add` reports `skipped` for every gap, so `REVIEW_INBOX.md` keeps one item, not marked `repeated` and with no `triage due` caused by the re-run; after the `discarded` triage the gap is not captured again either.
+**Why it matters:** confirms the assessment can be repeated at any time without flooding the inbox or overriding the human's triage.
+
 ---
 
 *This file is the source of truth for "what the agents must be able to handle." The README's summary table is derived from it — update this file first, then reflect changes in the README.*
