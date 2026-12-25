@@ -65,17 +65,23 @@ The suite follows a **Coordinator/Orchestrator pattern**, with the coordinator i
                       [devops-secops-engineer]   <-- validates Docker / CI
                                  │
                                  ▼
-                       [product-qa-reviewer]     <-- runs the test suite
+                       [product-qa-reviewer]     <-- runs the test suite, checks each acceptance criterion
                                  │
                                  ▼
                  [ checkpoint commit per card ]  <-- only on an agent/* branch you created
                                  │
+                                 ▼  (once per story card, after every task card has a QA verdict)
+                          [code-reviewer]        <-- read-only, Opus, sees the diff but never PLAN.md or QA verdicts
+                                 │  BLOCKER/MAJOR? --> task cards for the owner --> QA re-check --> `fix(<ID>)` checkpoint
+                                 │                     --> round 2 (max 2; still blocked? the session asks you)
                                  ▼
-        [ push agent/<card> + open a draft PR ]  <-- main session only; pre-push hook: no main, no secrets
+        [ push agent/<card> + open a draft PR ]  <-- main session only; body starts with a risk summary and the review
                                  │
                                  ▼
-        [ you review, mark ready, and merge ]    <-- ready/approve/merge are denied for every agent
+        [ you read the review, mark ready, merge ]  <-- ready/approve/merge are denied for every agent
 ```
+
+**Code review gate.** `product-qa-reviewer` checks acceptance criteria, tests and scope; nobody used to review the *code* before the PR. `code-reviewer` does, once per story card, over `git diff main...HEAD`, on a different model than the authors (Opus vs. mostly Sonnet) to reduce shared blind spots. Findings are ranked BLOCKER, MAJOR, MINOR, DOUBT, each with `file:line`, why it matters, a fix and its owner. BLOCKER and MAJOR go back to the owning specialist automatically (at most 2 review rounds, counted apart from the QA rejection cap; a still-blocked round 2 stops and asks you); MINOR and DOUBT go to the PR. A docs-only diff (everything under `cards/` or `docs/`) skips it. The draft PR opens with a "Risk summary" (what changed, risk areas, suggested depth: deep for `critical: true`, a migration, infra or secrets) and a "Code review" section, so you read those instead of the whole diff — the depth rule and the 1-in-5 calibration are in `docs/story-card-contract.md` §9. **Ready is not approval:** merge only after reading that section and, if you have one, the CI review. The optional CI reviewer, run by GitHub after you mark the PR ready, stays a second opinion whose catches are worth measuring against the gate (`review_escaped` in the session log), not the primary gate. The layer boundaries the reviewer checks by eye can be enforced by lint: [`docs/examples/eslint/`](docs/examples/eslint/).
 
 On an `agent/*` branch the `/orchestrate` session pushes that branch and opens a **draft** PR into `main`; nothing else is pushed, and no agent marks a PR ready, approves or merges it, in any invocation form — the merge is your gate. See [Guardrails](#-guardrails).
 
@@ -98,11 +104,12 @@ Only the main session delegates: no agent file lists the `Agent` tool (`scripts/
 | `ui-ux-design-system` | 🩵 cyan | Design tokens, WCAG AA accessibility, stable `data-testid` selectors; translates a visual reference or a qualitative style brief into an implementable spec. |
 | `data-telemetry-architect` | 🟠 orange | SQL/NoSQL schema design, JSON structured logging, alerting thresholds, LGPD/GDPR compliance — infrastructure-adjacent, same color as `devops-secops-engineer`. |
 | `devops-secops-engineer` | 🟠 orange | Multi-stage Docker, compatibility with the project's existing CI/CD (doesn't create one), release/rollback/feature-flag strategy, **dependency/infra** security, and hands-on help resolving git merge/rebase conflicts. |
-| `product-qa-reviewer` | 🟡 yellow | Readiness check (Definition of Ready) before analyzed work is implemented; test suite execution, test-quality audits (incl. mutation testing), anti-over-engineering, Definition of Done. |
+| `product-qa-reviewer` | 🟡 yellow | Readiness check (Definition of Ready) before analyzed work is implemented; test suite execution, each acceptance criterion, test-quality audits (incl. mutation testing), scope and over-engineering against the card, Definition of Done. No general code review. |
+| `code-reviewer` | 🔴 red | Independent, read-only review of the whole card diff, once per story card: correctness, security, secrets/PII, ADR and `CLAUDE.md` violations, layer violations, maintainability. Findings ranked BLOCKER/MAJOR/MINOR/DOUBT; BLOCKER and MAJOR go back for rework. Runs on Opus, never sees `PLAN.md` or QA verdicts, has no Write/Edit/Agent tool. |
 | `deep-research-technologist` | 🩵 cyan | Researches external technology (compares libraries/frameworks, evaluates a migration, verifies a claim about a tool/service) by fetching and citing primary sources — not this codebase's own code, that's `solutions-architect`'s lane. Only invoked when the user explicitly asks for outside research. Runs on Sonnet. |
 | `deep-research-technologist-fable` | 🩵 cyan | Identical to `deep-research-technologist` — reads that file at runtime instead of repeating it — but on Fable. Only invoked when the user explicitly asks the research to go exceptionally deep; never a default. |
 
-There are 12 agents and only 8 colors, so colors are shared by functional proximity: purple for architecture (`solutions-architect`, its `-deep` variant, `codebase-cartographer`), orange for infrastructure/operations (`devops-secops-engineer`, `data-telemetry-architect`), cyan for turning a qualitative ask into something concrete (`ui-ux-design-system` and both research agents).
+There are 13 agents and only 9 colors, so colors are shared by functional proximity: purple for architecture (`solutions-architect`, its `-deep` variant, `codebase-cartographer`), orange for infrastructure/operations (`devops-secops-engineer`, `data-telemetry-architect`), cyan for turning a qualitative ask into something concrete (`ui-ux-design-system` and both research agents).
 
 Each file's `description` field is written so Claude Code can also route work to the right specialist automatically, even without going through `/orchestrate` — see each agent's `.md` file for its full responsibilities and rules.
 
@@ -121,7 +128,8 @@ Each file's `description` field is written so Claude Code can also route work to
 | Architecture/performance/security audit | Diagnostic (read-only) | "What architectural improvements would you recommend?" |
 | System diagram | Diagnostic (read-only) | "Draw the current system architecture." |
 | Onboarding into an existing codebase | Onboarding check (before triage) | "Let's start using this on the existing app." |
-| Opening a PR | Session end on `agent/*` | Automatic: the branch is pushed and a draft PR opened; you mark it ready and merge |
+| Opening a PR | Session end on `agent/*` | Automatic: after the code review, the branch is pushed and a draft PR opened with a risk summary and the review; you read them, mark it ready and merge |
+| Code review gate (BLOCKER/MAJOR sent back, max 2 rounds, docs-only skipped) | Delivery step of paths A and B | Automatic after every task card has a QA verdict |
 | Request citing a story card | Direct (A) if the card is valid; stops on open questions or a missing card (the card branch guard already blocks it before the session) | "Implement CAT-002." |
 | Legacy codebase review (understand + modernize/optimize/test/security) | Onboarding, then Diagnostic (multi-specialist) | "I inherited this repo — what should we improve?" |
 | Test-quality audit (is test coverage actually meaningful?) | Diagnostic (read-only) | "How good are our tests on the payment module, really?" |
@@ -184,7 +192,7 @@ Branch strategy is a standing decision, not a per-request one: the first time an
 
 ### Model per agent (cost vs. quality)
 
-All agents run on the Sonnet tier except `solutions-architect`, which runs on Opus. The reasoning: `solutions-architect` makes the highest-stakes calls in the suite (a missed architectural risk can slip through silently, since it only escalates to you when *it* judges the impact significant) and is invoked far less often than the tactical agents — so the extra cost applies to a small slice of total usage. Orchestration has no `model:` of its own: `/orchestrate` runs on whatever model your session uses, and the session log records it (`design: orchestration-skill-v2 (session: <model>)`, plus `model=` on each `agents` line), read from the transcripts by `scripts/session-tokens.py --log`, so runs stay comparable. The design identifier is defined once, `DESIGN` in that script. It runs on every request, so Sonnet is the sensible session default for it.
+All agents run on the Sonnet tier except `solutions-architect` and `code-reviewer`, which run on Opus (the reviewer on purpose: a different model than the Sonnet authors reduces shared blind spots). The reasoning: `solutions-architect` makes the highest-stakes calls in the suite (a missed architectural risk can slip through silently, since it only escalates to you when *it* judges the impact significant) and is invoked far less often than the tactical agents — so the extra cost applies to a small slice of total usage. Orchestration has no `model:` of its own: `/orchestrate` runs on whatever model your session uses, and the session log records it (`design: orchestration-skill-v3 (session: <model>)`, plus `model=` on each `agents` line), read from the transcripts by `scripts/session-tokens.py --log`, so runs stay comparable. The design identifier is defined once, `DESIGN` in that script. It runs on every request, so Sonnet is the sensible session default for it.
 
 Onboarding (`CONTEXT.md` drafting) and diagrams are mechanical, so they live in `codebase-cartographer` on Haiku instead of paying Opus rates — a subagent has one `model:` per file, so splitting by stakes was the only way. The same logic splits security: application/architecture-level to `solutions-architect`, dependency/infra to `devops-secops-engineer`.
 
@@ -230,7 +238,7 @@ If you point this template at a project that already has code and no `CONTEXT.md
 ```text
 claude-agents-template/
 ├── .claude/
-│   ├── agents/                          # 12 specialist sub-agents (see Agent Roster)
+│   ├── agents/                          # 13 specialist sub-agents (see Agent Roster)
 │   ├── skills/
 │   │   ├── orchestrate/                 # /orchestrate: triage, gates, PLAN.md, delegation, checkpoints, metrics
 │   │   │   ├── SKILL.md                 # Short entry point, read on invocation
@@ -245,6 +253,7 @@ claude-agents-template/
 │   └── settings.json                    # deny rules + git-guard, delegation-guard and card-branch-guard registration
 ├── docs/story-card-contract.md          # Story card format, rules, lifecycle (CLAUDE.md §9)
 ├── docs/examples/workflows/             # CI examples to copy into a project (main-push alarm)
+├── docs/examples/eslint/                # Example ESLint config enforcing hexagonal layer boundaries
 ├── schemas/story-card.schema.json       # Card frontmatter schema
 ├── examples/cards/                      # Sample story cards
 ├── scripts/
@@ -310,7 +319,7 @@ Either way, the last step is always the same: **fill in `CONTEXT.md`** with the 
    /orchestrate Implement a password reset flow: generate a
    time-limited token, email it, add a reset screen, and log the attempt.
    ```
-2. The skill reads `CONTEXT.md`, writes `PLAN.md`, and delegates to the specialists the request needs, with `product-qa-reviewer` last.
+2. The skill reads `CONTEXT.md`, writes `PLAN.md`, and delegates to the specialists the request needs, with `product-qa-reviewer` last; then `code-reviewer` reviews the whole diff once, and BLOCKER/MAJOR findings go back to their owners (max 2 rounds).
 3. On an `agent/*` branch you created, it makes a checkpoint commit per card that passes; anywhere else it commits nothing. On `agent/*` it then pushes that branch and opens a draft PR into `main`, and the hand-off gives you its URL; anywhere else it shows the `git diff` and a copy-pasteable block of what's left for you: commit, push, and `gh pr create --draft` if you ask for a PR. Agents never mark a PR ready, approve or merge it.
 
 ### Card-driven workflow
@@ -331,7 +340,7 @@ Either way, the last step is always the same: **fill in `CONTEXT.md`** with the 
    If you find yourself typing the same addition on every card, it belongs in the template (`CONTEXT.md`, the skill, or the card contract) instead: repeated instructions are friction and noise in the metrics.
 
    The skill starts with the session protocol (`.claude/skills/orchestrate/reference/session-protocol.md`): last `SESSION_LOG.md` entry, the local tools listed in `CONTEXT.md` §5 and named by the card (a missing one stops with a question; nothing is installed), linter, `scripts/cards-status.py`, tests — a red linter or suite gets fixed first. A card with open questions stops with the list; a missing card stops too. Each card that passes ends in a checkpoint like `feat(CAT-002): render category listing`.
-4. It ends by the same protocol: card `status:` updated, a `SESSION_LOG.md` entry headed with the local time and offset from `date` (`## 2026-12-21 14:05 -03:00 — CAT-002`) and its `Metrics:` block, then a `wip(...)` checkpoint holding both if work is unfinished. Then it pushes `agent/CAT-002` and opens a draft PR into `main` (or updates the one already open): a Conventional Commits title, and a body with the card's summary, each criterion's status (`PASS` or `PENDING-PLATFORM`) and the pending proof steps. The hand-off tells you what's next: review the PR on GitHub, mark it ready for review (that's what triggers automatic reviewers, if you have any) and decide the merge. If the push is refused — the pre-push hook found a secret, or gitleaks isn't installed — the session stops and shows you why instead. (If your project runs commitlint, allow the `wip` type: hooks can't be skipped.)
+4. It ends by the same protocol: card `status:` updated, a `SESSION_LOG.md` entry headed with the local time and offset from `date` (`## 2026-12-21 14:05 -03:00 — CAT-002`) and its `Metrics:` block, then a `wip(...)` checkpoint holding both if work is unfinished. Then it pushes `agent/CAT-002` and opens a draft PR into `main` (or updates the one already open): a Conventional Commits title, and a body that starts with a risk summary and the code-review result, then the card's summary, each criterion's status (`PASS` or `PENDING-PLATFORM`) and the pending proof steps. The hand-off tells you what's next: review the PR on GitHub, read its "Risk summary" and "Code review" sections, mark it ready for review (that's what triggers automatic reviewers, if you have any) and decide the merge — ready is not approval. If the push is refused — the pre-push hook found a secret, or gitleaks isn't installed — the session stops and shows you why instead. (If your project runs commitlint, allow the `wip` type: hooks can't be skipped.)
 
 ## 📋 Handling a PRD or a Large/Ambiguous Request
 

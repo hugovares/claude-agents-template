@@ -45,7 +45,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-DESIGN = "orchestration-skill-v2"  # the current design under test; change it only here
+DESIGN = "orchestration-skill-v3"  # the current design under test; change it only here
 
 PARTS = (("in", "input_tokens"), ("cc", "cache_creation_input_tokens"),
          ("cr", "cache_read_input_tokens"), ("out", "output_tokens"))

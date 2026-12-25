@@ -11,7 +11,9 @@ without a field, gets empty cells. Values in `agents` and `session_total` are
 kept whole, in any of the formats session-tokens.py has printed: the current
 `agents` line `model=<model> tokens=<total> (in=<n> cc=<n> cr=<n> out=<n>) duration=...`,
 the same without `model=`, or the older `tokens=<n>|? duration=...`; a log
-may mix them. `design` is kept as written, e.g. `orchestration-skill-v2 (session: <model>)`.
+may mix them. The code-review fields (`review_rounds`, `review_findings` as `blocker=<n> major=<n> minor=<n> doubt=<n>`,
+`review_fixed`, `review_escaped`) are printed as written; entries from before the gate lack them and get empty cells.
+`design` is kept as written, e.g. `orchestration-skill-v3 (session: <model>)`.
 No validation, with one warning on stderr:
 an entry with `outcome: done` but no `acceptance` (empty or `?`) means no
 product-qa-reviewer verdict was recorded, so it should be `done-unreviewed`.
@@ -35,7 +37,8 @@ except ImportError as exc:  # yaml lives only in the project venv (CONTEXT.md §
     sys.exit(f"session-metrics.py: missing module '{exc.name}': run with .venv/bin/python")
 
 FIELDS = ["card", "design", "outcome", "acceptance", "qa_rejections", "human_interventions",
-          "post_delivery_fixes", "agents", "session_total"]
+          "post_delivery_fixes", "review_rounds", "review_findings", "review_fixed", "review_escaped",
+          "agents", "session_total"]
 COLUMNS = ["date", "topic", *FIELDS]
 
 HEADING_RE = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}(?: [+-]\d{2}:\d{2})?)\s+—\s+(.*)$")

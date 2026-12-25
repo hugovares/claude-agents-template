@@ -125,11 +125,20 @@ not PASS. Until every such criterion is proven, the card stays `in_progress`; th
 sets `done` after the proof. Proofs that depend on git history run on a throwaway branch
 that is never merged.
 
-## 9. Definition of Done (applies to every card)
+## 9. Human review depth
+
+The `code-reviewer` gate (`.claude/skills/orchestrate/reference/delivery.md` §Code review) reviews the whole card diff before the draft PR, so the human reads the PR's "Risk summary" and "Code review" sections instead of the whole diff — except where the risk is high:
+- `critical: true`, a migration, or a change touching infra or secrets → **deep read**: the diff in full, plus the review section.
+- Anything else → read the risk summary and the review section; open the diff where they point.
+- **Calibration by sample:** the human reads 1 in 5 PRs in full regardless of depth and compares it with the review. A defect the review missed is recorded in that entry's `review_escaped` (`SESSION_LOG.md`); a pattern of misses changes the rubric in `.claude/agents/code-reviewer.md`, not the sampling.
+- Ready is not approval: merging waits for that reading.
+
+## 10. Definition of Done (applies to every card)
 
 - Acceptance tests generated from the card's scenarios, written **before**
   implementation, unchanged since they were locked (hash check).
 - All gates green: typecheck, lint, unit + acceptance tests.
 - `critical: true` → mutation score ≥ 70% on the touched domain module.
 - Listed `analytics_events` emitted and covered by a test.
+- Code review: `APPROVED`, `SKIPPED` (docs-only diff), or round 2 ended with no BLOCKER or MAJOR open; MINOR and DOUBT findings listed in the PR.
 - Card `status` updated in its frontmatter; `SESSION_LOG.md` entry added; checkpoint commit on the agent work branch.

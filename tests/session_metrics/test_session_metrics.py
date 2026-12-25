@@ -13,7 +13,8 @@ FIXTURES = Path(__file__).resolve().parent / "fixtures"
 LOG = FIXTURES / "SESSION_LOG.md"
 TEMPLATE = REPO_ROOT / "SESSION_LOG.md.template"
 COLUMNS = ["date", "topic", "card", "design", "outcome", "acceptance", "qa_rejections",
-           "human_interventions", "post_delivery_fixes", "agents", "session_total"]
+           "human_interventions", "post_delivery_fixes", "review_rounds", "review_findings",
+           "review_fixed", "review_escaped", "agents", "session_total"]
 
 
 @pytest.fixture(scope="module")
@@ -206,7 +207,7 @@ def test_agents_with_model_and_the_current_format_mix_in_one_log(metrics):
 
 def test_template_example_agents_carry_their_model(metrics):
     row = metrics.rows(template_example())[0]
-    assert row["design"].startswith("orchestration-skill-v2 (session: ")
+    assert row["design"].startswith("orchestration-skill-v3 (session: ")
     assert all(agent.split(" ")[1].startswith("model=") for agent in row["agents"].split("; "))
 
 
@@ -266,3 +267,55 @@ def test_missing_log_exits_1_with_message(tmp_path):
     result = cli(tmp_path / "nope.md")
     assert result.returncode == 1
     assert "no such file" in result.stderr
+
+
+REVIEW_LOG = """## 2026-12-24 11:00 -03:00 — CAT-004
+- Metrics:
+  - card: CAT-004
+  - outcome: done
+  - acceptance: 4/4
+  - post_delivery_fixes: human:
+  - review_rounds: 2
+  - review_findings: blocker=1 major=2 minor=1 doubt=1
+  - review_fixed: 3
+  - review_escaped: human:
+  - agents:
+    - code-reviewer: model=claude-opus-5-5 tokens=310402 (in=22 cc=60120 cr=240118 out=10242) duration=4m20s
+  - session_total: tokens=? duration=?
+
+## 2026-12-24 15:00 -03:00 — CAT-005
+- Metrics:
+  - card: CAT-005
+  - outcome: done
+  - acceptance: 2/2
+  - review_rounds: 0
+  - review_findings: skipped
+  - review_fixed: 0
+  - review_escaped: human:
+"""
+
+
+def test_review_fields_are_parsed_as_written(metrics):
+    reviewed, skipped = metrics.rows(REVIEW_LOG)
+    assert (reviewed["review_rounds"], reviewed["review_findings"], reviewed["review_fixed"],
+            reviewed["review_escaped"]) == ("2", "blocker=1 major=2 minor=1 doubt=1", "3", "human:")
+    assert reviewed["agents"].startswith("code-reviewer model=claude-opus-5-5 tokens=310402")
+    assert (skipped["review_rounds"], skipped["review_findings"]) == ("0", "skipped")
+
+
+def test_review_fields_come_out_in_the_table_and_the_csv(tmp_path):
+    log = tmp_path / "SESSION_LOG.md"
+    log.write_text(REVIEW_LOG + (FIXTURES / "SESSION_LOG.md").read_text().split("<!-- New entries go below this line. -->")[1])
+    csv_rows = list(csv.DictReader(io.StringIO(cli(log, "--csv").stdout)))
+    assert csv_rows[0]["review_findings"] == "blocker=1 major=2 minor=1 doubt=1"
+    assert csv_rows[-1]["review_rounds"] == ""  # an entry from before the gate still parses, with empty cells
+    assert [r["review_findings"] for r in table_cells(cli(log).stdout)][:2] == ["blocker=1 major=2 minor=1 doubt=1", "skipped"]
+
+
+def test_template_documents_and_exemplifies_the_review_fields(metrics):
+    text = TEMPLATE.read_text()
+    row = metrics.rows(template_example())[0]
+    assert row["review_rounds"] == "2" and row["review_fixed"] == "3" and row["review_escaped"] == "human:"
+    assert row["review_findings"] == "blocker=1 major=2 minor=1 doubt=1"
+    for field in ("review_rounds", "review_findings", "review_fixed", "review_escaped"):
+        assert f"`{field}`" in text

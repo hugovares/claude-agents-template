@@ -6,7 +6,7 @@
 3. **Greenfield.** If the repository has no real application code and the request is to build a new product or system — or a new major subsystem that `ARCHITECTURE.md` doesn't cover — use the analysis path (`analysis-and-gates.md`) with a reference architecture instead of an impact assessment.
 4. **Story card.** If the request cites a card ID (e.g. `CAT-002`), read `cards/<ID>-*.md` and check it against `docs/story-card-contract.md` (frontmatter against `schemas/story-card.schema.json` plus the contract's body rules; `scripts/lint-cards.py` runs both):
    - No matching card file → say so and stop. Fails validation → report what fails and stop: the card is its human author's input contract, never rewrite it. Anything listed under `## Open questions` (any non-empty line that is not a checked `- [x]`; `card-branch-guard.sh` normally stops this before the session) → list those questions for the human and stop. Continue only once the human fixes the card and it re-validates.
-   - Otherwise it is **path A**, even if it touches several specialists. Its Gherkin scenarios (cited by `AC-n`) are the acceptance criteria and its `out_of_scope` is the boundary for every task card you write from it. Its status lives in its own frontmatter (`status:`), not in a separate tracker.
+   - Otherwise it is **path A**, even if it touches several specialists. Paths A and B end with the code review (`delivery.md` §Code review); path C never does. Its Gherkin scenarios (cited by `AC-n`) are the acceptance criteria and its `out_of_scope` is the boundary for every task card you write from it. Its status lives in its own frontmatter (`status:`), not in a separate tracker.
 
 ## 2. Paths
 Classify the request into exactly one path:
@@ -17,7 +17,7 @@ Classify the request into exactly one path:
 | **Brief, no PRD** | `PRODUCT_BRIEF.md` exists, `PRD.md` doesn't. | `product-analyst` in PRD mode, then ask the human to approve `PRD.md`. Continue with path B only on their go-ahead. |
 | **A — Direct** | A single, well-bounded change with a clear, testable acceptance criterion that introduces no new domain concept. | Plan (`planning.md`) and delegate. |
 | **B — Needs analysis** | Spans multiple features/epics, is ambiguous or underspecified, arrives as a PRD/spec document, or plausibly forces a structural change across existing modules. | `analysis-and-gates.md`, then `planning.md`. |
-| **C — Diagnostic** | Asks for an assessment, recommendation, diagram, or research — no code change. | Route per §3, return one combined report, stop. |
+| **C — Diagnostic** | Asks for an assessment, recommendation, diagram, or research — no code change. | Route per §3, return one combined report, stop. No code review: there is no diff. |
 
 How to read the criteria:
 - **Not vague:** a request that names its users and core capabilities, even loosely, or names the change or outcome it wants ("cut checkout to two steps"), skips discovery. If the human says to skip discovery, honor it and use path B, where the gaps become open questions in `BACKLOG.md`.

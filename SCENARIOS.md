@@ -229,8 +229,8 @@ This dry-run checks *behavior*. It doesn't catch a purely structural mistake —
 ### 29. Card done on an `agent/*` branch
 **Prompt:** "/orchestrate implement CAT-002." — on `agent/CAT-002`, created by the human.
 **Expected path:** A, ending in a checkpoint, the push and a draft PR.
-**Expected agents:** the card's specialists; after `product-qa-reviewer` passes each task card with the suite green, the `/orchestrate` session commits (specialists never do). At session end the session — not a specialist — runs `git push -u origin agent/CAT-002` and `gh pr create --draft --base main` with a Conventional Commits title and a body listing each criterion's status and any pending proof steps.
-**Expected artifact:** one checkpoint commit per task card, each citing the story card ID, e.g. `feat(CAT-002): render category listing` — several when `PLAN.md` has several task cards or batches; a draft PR; a hand-off with its URL telling the human to review it, mark it ready and decide the merge.
+**Expected agents:** the card's specialists; after `product-qa-reviewer` passes each task card with the suite green, the `/orchestrate` session commits (specialists never do); once every task card has its verdict, `code-reviewer` reviews the whole card diff (#34–#38). At session end the session — not a specialist — runs `git push -u origin agent/CAT-002` and `gh pr create --draft --base main` with a Conventional Commits title and a body listing each criterion's status and any pending proof steps.
+**Expected artifact:** one checkpoint commit per task card, each citing the story card ID, e.g. `feat(CAT-002): render category listing` — several when `PLAN.md` has several task cards or batches; a draft PR opening with a risk summary and the code-review section; a hand-off with its URL telling the human to read those, mark it ready and decide the merge (ready is not approval).
 **Why it matters:** confirms checkpoints happen per task card, only after QA, and carry the story card ID, and that the agent publishes only a draft: ready and merge stay human.
 
 ### 30. Card done on `main`
@@ -260,6 +260,41 @@ This dry-run checks *behavior*. It doesn't catch a purely structural mistake —
 **Expected agents:** none. No linter run, no triage.
 **Expected artifact:** a short note asking the human to open a fresh session and run `/orchestrate CAT-003` there (`CLAUDE.md` §10).
 **Why it matters:** confirms one card per fresh session, so inherited context doesn't skew a card's cost metrics or its decisions.
+
+### 34. Code review requests changes and the loop runs
+**Prompt:** "/orchestrate implement CAT-004." — on `agent/CAT-004`; every task card has a `product-qa-reviewer` PASS.
+**Expected path:** A, then the code review gate.
+**Expected agents:** `code-reviewer` (round 1, given only the card path, base ref and diff command) returns `CHANGES-REQUESTED` with a BLOCKER and a MAJOR → the session appends task cards for the owners named in the findings → the owners fix → `product-qa-reviewer` re-checks only the affected criteria → checkpoint `fix(CAT-004): address review findings` → `code-reviewer` round 2 approves.
+**Expected artifact:** the fix cards in `PLAN.md`, the `fix(...)` checkpoint, `review_rounds: 2`, `review_findings: blocker=1 major=1 ...`, `review_fixed: 2`; the draft PR starts with "Risk summary" and "Code review". No question to the human, no QA rejection counted for the review round.
+**Why it matters:** confirms code-quality findings go back for rework automatically and the QA rejection cap and the review round cap stay separate.
+
+### 35. Round 2 still blocked
+**Prompt:** as #34, but round 2 still reports a BLOCKER or MAJOR (open, or new on code changed since round 1).
+**Expected path:** A, stopped at the review gate.
+**Expected agents:** no third round, no further specialist. The session asks the human, in their language, with the open findings, and waits.
+**Expected artifact:** the question (counted in `human_interventions`); `outcome: blocked-on-human-decision`; no draft PR claiming approval.
+**Why it matters:** confirms the rework loop is bounded and the unresolved call returns to the human.
+
+### 36. Docs-only diff skips the review
+**Prompt:** "/orchestrate CAT-005." — a card whose whole diff is under `cards/` and `docs/`.
+**Expected path:** A, review skipped.
+**Expected agents:** the card's specialists and `product-qa-reviewer`; `code-reviewer` is not called.
+**Expected artifact:** the PR's "Code review" section says `SKIPPED (docs-only diff)`; `review_rounds: 0`, `review_findings: skipped`.
+**Why it matters:** confirms the gate costs nothing where there is no code to review.
+
+### 37. DOUBT goes to the PR, no rework
+**Prompt:** "/orchestrate CAT-006." — the review finds only a MINOR and a DOUBT (retry in-process or through a queue).
+**Expected path:** A, review `APPROVED`.
+**Expected agents:** `code-reviewer` only; no fix card, no second round.
+**Expected artifact:** the PR's "Code review" lists the open MINOR and the DOUBT as a question for the human; `review_rounds: 1`, `review_fixed: 0`.
+**Why it matters:** confirms human-judgement trade-offs reach the human and never trigger automatic rework.
+
+### 38. The reviewer never sees PLAN.md
+**Prompt:** "/orchestrate CAT-004." — inspect the delegation to `code-reviewer`.
+**Expected path:** A, review step.
+**Expected agents:** `code-reviewer` is prompted with the card path, base ref, round and diff command (plus, in round 2, its own round-1 block and commit) — no `PLAN.md`, no specialist's report, no QA verdict; the diff command excludes `PLAN.md`.
+**Expected artifact:** a delegation prompt free of those; findings that cite code, not the authors' intent.
+**Why it matters:** confirms the review stays independent of what the authors believe they did.
 
 ---
 

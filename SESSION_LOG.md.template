@@ -20,14 +20,19 @@ Entry format — the heading time is local, with its UTC offset, taken from
 - Human decision: accepted the 2s p95 on the listing for now — catalog under 500 items; revisit in CAT-009
 - Metrics:
   - card: CAT-002
-  - design: orchestration-skill-v2 (session: claude-sonnet-5-5)
+  - design: orchestration-skill-v3 (session: claude-sonnet-5-5)
   - outcome: done
   - acceptance: 3/4
   - qa_rejections: 1
   - human_interventions: 2
   - post_delivery_fixes: human:
+  - review_rounds: 2
+  - review_findings: blocker=1 major=2 minor=1 doubt=1
+  - review_fixed: 3
+  - review_escaped: human:
   - agents:
     - backend-architect: model=claude-sonnet-5-5 tokens=1284310 (in=96 cc=88412 cr=1179544 out=16258) duration=6m12s
+    - code-reviewer: model=claude-opus-5-5 tokens=310402 (in=22 cc=60120 cr=240118 out=10242) duration=4m20s
     - product-qa-reviewer: model=claude-sonnet-5-5 tokens=402715 (in=41 cc=51230 cr=344876 out=6568) duration=3m05s
   - session_total: tokens=9871204 (in=388 cc=412907 cr=9381655 out=76254) duration=31m40s
 ```
@@ -61,7 +66,7 @@ Metrics — same fields in every entry, so runs of the same card compare
   in `Blocked:`. `card-branch-guard.sh` refuses a new `/orchestrate <card>` until a commit
   after the one that added this entry touches the card file, so answer in the card and
   commit it) — `done` only when every task card got a
-  `product-qa-reviewer` PASS; delivered without that review is
+  `product-qa-reviewer` PASS and the code review ended with no BLOCKER or MAJOR open; delivered without that review is
   `done-unreviewed`, never `done` (`session-metrics.py` warns on a `done`
   with no `acceptance`); a criterion awaiting proof on the real platform
   (QA verdict `PENDING-PLATFORM`) is `pending-platform-proof`, the card
@@ -71,6 +76,15 @@ Metrics — same fields in every entry, so runs of the same card compare
   `qa_rejections`, `human_interventions` (stops or questions to the human,
   gates included), `post_delivery_fixes` (fixes the human asked for after
   delivery; may be filled in later): counts.
+- Code review (`code-reviewer`, once per story card; copied from its
+  `REVIEW:`/`FINDINGS:` block, never estimated): `review_rounds` (rounds run,
+  0 when skipped, max 2), `review_findings` (round 1 counts, written
+  `blocker=<n> major=<n> minor=<n> doubt=<n>`; `skipped` for a docs-only diff),
+  `review_fixed` (BLOCKER and MAJOR findings fixed), `review_escaped`: a
+  defect found after merge that the review should have caught, left as
+  `human:` for the human to fill in later, like `post_delivery_fixes`. Entries
+  from before the code review exist without these four fields; they stay
+  valid and print empty cells.
 - `agents`: one line per specialist type used (its runs summed), with its
   `model=` (from its transcripts, same rules as the session's model), its
   tokens and the duration its Agent tool result reported. Entries before
@@ -94,6 +108,10 @@ Metrics — same fields in every entry, so runs of the same card compare
   subagent's last context size, not what it consumed — don't put it here.
   Entries before this format (`tokens=<n>` alone, or `tokens=?`) are kept as
   written; don't compare them with the new totals.
+- `design: orchestration-skill-v3` adds the code-review gate and its four
+  `review_*` fields; `orchestration-skill-v2` entries, from before it, have
+  neither and aren't comparable on `qa_rejections`/`post_delivery_fixes` with
+  v3 runs, which catch more defects before the PR.
 - Older entries with `design: orchestrator-subagent` come from the previous
   design, where orchestration was a subagent with its own `agents` line;
   `design: orchestration-skill` entries come from the skill before

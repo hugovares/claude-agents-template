@@ -23,6 +23,8 @@
 #      the subagent once that model generation is retired. A project that
 #      needs reproducibility can pin one deliberately by listing
 #      `<agent>:<model-id>` in PINNED_MODEL_EXCEPTIONS below.
+#   6. `code-reviewer` exists, runs on opus, has no Write/Edit/Agent tool, and
+#      the orchestrate skill and its delivery reference both name it.
 #
 # Usage: ./scripts/check-agent-refs.sh
 set -uo pipefail
@@ -124,6 +126,30 @@ for f in "$AGENTS_DIR"/*.md; do
 done
 [ "$MODEL_FAIL" = 0 ] && echo "OK"
 [ "$MODEL_FAIL" = 1 ] && FAIL=1
+
+echo
+echo "== 6. code-reviewer is independent and wired in =="
+# The review gate only means something if the reviewer can't edit, runs on a different
+# model than most authors, and the orchestrate skill actually calls it.
+REVIEWER="$AGENTS_DIR/code-reviewer.md"
+REVIEW_FAIL=0
+if [ ! -f "$REVIEWER" ]; then
+  echo "MISSING: $REVIEWER — the orchestrate skill's code review step needs it."
+  REVIEW_FAIL=1
+else
+  reviewer_model=$(frontmatter_value "$REVIEWER" model)
+  reviewer_tools=$(frontmatter_value "$REVIEWER" tools)
+  [ "$reviewer_model" = "opus" ] || { echo "MODEL: $REVIEWER has \`model: $reviewer_model\` (expected opus: a different model than the sonnet authors)."; REVIEW_FAIL=1; }
+  if echo "$reviewer_tools" | grep -qE '(^|[[:space:],])(Write|Edit|MultiEdit|NotebookEdit|Agent|Task)([[:space:],(]|$)'; then
+    echo "NOT READ-ONLY: $REVIEWER lists a write or delegation tool in \`tools:\` ($reviewer_tools)."
+    REVIEW_FAIL=1
+  fi
+fi
+for ref in .claude/skills/orchestrate/SKILL.md .claude/skills/orchestrate/reference/delivery.md; do
+  grep -q 'code-reviewer' "$ref" 2>/dev/null || { echo "UNREFERENCED: $ref never names \`code-reviewer\`."; REVIEW_FAIL=1; }
+done
+[ "$REVIEW_FAIL" = 0 ] && echo "OK"
+[ "$REVIEW_FAIL" = 1 ] && FAIL=1
 
 echo
 if [ "$FAIL" = 1 ] || [ "$STALE" = 1 ]; then

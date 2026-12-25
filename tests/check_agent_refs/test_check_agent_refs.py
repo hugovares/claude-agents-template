@@ -123,3 +123,51 @@ def test_model_outside_frontmatter_is_ignored(repo_copy):
     agent = repo_copy / AGENT_REL
     agent.write_text(agent.read_text() + "\nmodel: sonnet\n")
     assert run_check(repo_copy).returncode == 1
+
+
+REVIEWER_REL = Path(".claude") / "agents" / "code-reviewer.md"
+REVIEW_HEADING = "== 6. code-reviewer is independent and wired in =="
+
+
+def edit_reviewer(repo: Path, pattern: str, replacement: str) -> None:
+    path = repo / REVIEWER_REL
+    text = path.read_text()
+    new_text = re.sub(pattern, replacement, text, count=1, flags=re.M)
+    assert new_text != text
+    path.write_text(new_text)
+
+
+def test_real_code_reviewer_is_opus_read_only_and_referenced():
+    text = (REPO_ROOT / REVIEWER_REL).read_text()
+    frontmatter = text.split("---")[1]
+    assert re.search(r"^model: opus$", frontmatter, flags=re.M)
+    assert re.search(r"^tools: Read, Grep, Glob, Bash$", frontmatter, flags=re.M)
+    assert re.search(r"^maxTurns: \d+$", frontmatter, flags=re.M)
+    assert f"{REVIEW_HEADING}\nOK" in run_check(REPO_ROOT).stdout
+
+
+@pytest.mark.parametrize("pattern,replacement", [
+    (r"^model:.*$", "model: sonnet"),
+    (r"^tools:.*$", "tools: Read, Grep, Glob, Bash, Write"),
+    (r"^tools:.*$", "tools: Read, Grep, Glob, Bash, Edit"),
+])
+def test_code_reviewer_with_wrong_model_or_a_write_tool_fails(repo_copy, pattern, replacement):
+    edit_reviewer(repo_copy, pattern, replacement)
+    result = run_check(repo_copy)
+    assert result.returncode == 1
+    assert "MODEL:" in result.stdout or "NOT READ-ONLY:" in result.stdout
+
+
+def test_missing_code_reviewer_fails(repo_copy):
+    (repo_copy / REVIEWER_REL).unlink()
+    result = run_check(repo_copy)
+    assert result.returncode == 1
+    assert "MISSING: .claude/agents/code-reviewer.md" in result.stdout
+
+
+def test_skill_that_stops_naming_the_code_reviewer_fails(repo_copy):
+    skill = repo_copy / ".claude" / "skills" / "orchestrate" / "SKILL.md"
+    skill.write_text(skill.read_text().replace("code-reviewer", "reviewer-agent"))
+    result = run_check(repo_copy)
+    assert result.returncode == 1
+    assert "UNREFERENCED: .claude/skills/orchestrate/SKILL.md" in result.stdout
