@@ -128,3 +128,22 @@ def test_repository_without_commit_exits_1(tmp_path, tmpdir_env):
 def test_script_is_executable():
     assert os.access(SCRIPT, os.X_OK)
     assert shutil.which("tar")
+
+
+def test_rev_archives_that_commit_without_uncommitted_work(repo, tmpdir_env):
+    first = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    (repo / "src" / "later.ts").write_text("later\n")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "second")
+    (repo / "src" / "wip.ts").write_text("uncommitted\n")
+    result = subprocess.run([str(SCRIPT), "--rev", first, str(repo)], capture_output=True, text=True, env=tmpdir_env)
+    assert result.returncode == 0, result.stderr
+    folder, summary = result.stdout.splitlines()
+    assert files(Path(folder)) == {".gitignore", "src/app.ts", "src/old.ts", "package-lock.json"}
+    assert first[:12] in summary and "(--rev)" in summary
+
+
+def test_rev_unknown_commit_exits_1(repo, tmpdir_env):
+    result = subprocess.run([str(SCRIPT), "--rev", "deadbeef", str(repo)], capture_output=True, text=True, env=tmpdir_env)
+    assert result.returncode == 1
+    assert "unknown commit" in result.stderr

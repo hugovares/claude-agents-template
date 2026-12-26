@@ -2,6 +2,7 @@
 id: CART-301
 title: Readable card
 type: feature
+spec: sample
 epic: CART
 release: R1
 priority: should

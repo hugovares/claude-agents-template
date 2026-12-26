@@ -4,7 +4,7 @@
 Implements the rules of docs/story-card-contract.md. When this script and the
 contract disagree, the contract wins — fix the script.
 
-Usage: lint-cards.py [--allow-external-deps] [PATH ...]   (default: cards/)
+Usage: lint-cards.py [--allow-external-deps] [--specs-dir DIR] [PATH ...]   (default: cards/)
 Directories are linted recursively. For a named file, the other cards in its
 directory are loaded to resolve depends_on (rules g, h, i, k), but problems are
 reported only for the named files.
@@ -32,6 +32,9 @@ SCHEMA_PATH = REPO_ROOT / "schemas" / "story-card.schema.json"
 # Contract §2: `pipeline` IDs must exist in the pipeline baseline (a table row starts with the ID).
 PIPELINE_BASELINE_PATH = REPO_ROOT / "docs" / "pipeline-baseline.md"
 PIPELINE_ROW_RE = re.compile(r"^\|\s*`(PIPE-[A-Z0-9]+-[0-9]{2})`\s*\|", re.MULTILINE)
+
+# Contract §2/§11: a card's `spec` names docs/specs/<spec>.md (living specification of the capability).
+SPECS_DIR = REPO_ROOT / "docs" / "specs"
 
 # Contract §3: section order; Notes is the only optional one.
 SECTIONS = ["Context", "Acceptance criteria", "Notes", "Open questions"]
@@ -208,6 +211,21 @@ def check_pipeline_ids(card: Card, known: set[str] | None) -> None:  # l
                 card.path, "l/pipeline-id", f"{pipe_id} is not defined in docs/pipeline-baseline.md"))
 
 
+def check_spec(card: Card, specs_dir: Path) -> None:  # m
+    """Contract §2: the spec file exists once the card left `todo`; a `done` card's spec names it."""
+    fm = card.frontmatter
+    if not fm or not fm.get("spec") or fm.get("status") == "todo":
+        return
+    spec_path = specs_dir / f"{fm['spec']}.md"
+    if not spec_path.is_file():
+        card.problems.append(Problem(
+            card.path, "m/spec", f"status is {fm['status']} but spec file {spec_path} does not exist: "
+                                 "create it from docs/specs/TEMPLATE.md"))
+    elif fm["status"] == "done" and fm["id"] not in spec_path.read_text(encoding="utf-8"):
+        card.problems.append(Problem(
+            card.path, "m/spec", f"status is done but {spec_path} does not mention {fm['id']}"))
+
+
 # ---------- cross-card rules ----------
 
 def check_duplicate_ids(cards: list[Card]) -> list[Problem]:  # i
@@ -295,13 +313,14 @@ def context_files(paths: list[str], targets: list[Path]) -> list[Path]:
 
 
 def lint(files: list[Path], allow_external_deps: bool = False,
-         context: list[Path] | None = None) -> list[Problem]:
+         context: list[Path] | None = None, specs_dir: Path | None = None) -> list[Problem]:
     """Lint `files`; `context` cards only feed the cross-card rules (g, h, i, k)."""
     validator = Draft202012Validator(json.loads(SCHEMA_PATH.read_text(encoding="utf-8")))
     targets = set(files)
     # Context first: a duplicate id is reported on the later card, i.e. the requested one.
     cards = [load_card(f, validator) for f in [*(context or []), *files]]
     known_pipeline_ids = baseline_pipeline_ids()
+    specs_dir = specs_dir if specs_dir is not None else SPECS_DIR
     for card in cards:
         check_filename(card)
         check_sections(card)
@@ -311,6 +330,7 @@ def lint(files: list[Path], allow_external_deps: bool = False,
         check_vague_terms(card, scenarios)
         check_open_questions(card)
         check_pipeline_ids(card, known_pipeline_ids)
+        check_spec(card, specs_dir)
     problems = [p for card in cards for p in card.problems]
     problems += check_duplicate_ids(cards)
     by_id = cardlib.index_by_id(cards)
@@ -325,12 +345,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("paths", nargs="*", default=["cards"], help="card files or directories (default: cards/)")
     parser.add_argument("--allow-external-deps", action="store_true",
                         help="report depends_on ids outside the analyzed set as warnings, not errors")
+    parser.add_argument("--specs-dir", type=Path, default=None,
+                        help="folder with the living specs (default: docs/specs/ next to scripts/)")
     args = parser.parse_args(argv)
     try:
         files = collect_files(args.paths)
     except FileNotFoundError as exc:
         parser.error(f"path not found: {exc}")
-    problems = lint(files, args.allow_external_deps, context_files(args.paths, files))
+    problems = lint(files, args.allow_external_deps, context_files(args.paths, files), args.specs_dir)
     for problem in problems:
         print(problem)
     errors = sum(not p.warning for p in problems)

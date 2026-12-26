@@ -2,6 +2,7 @@
 id: CART-207
 title: Card with an open question
 type: feature
+spec: sample
 epic: CART
 release: R2
 priority: should

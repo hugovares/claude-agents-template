@@ -2,6 +2,7 @@
 id: CART-208
 title: Card blocked by a human decision
 type: feature
+spec: sample
 epic: CART
 release: R3
 priority: should

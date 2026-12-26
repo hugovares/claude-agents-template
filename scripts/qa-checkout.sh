@@ -15,18 +15,28 @@
 #
 # Not covered: submodule contents and Git LFS objects (git archive leaves them out).
 #
-# Usage: scripts/qa-checkout.sh [REPO_DIR]        (default: current directory)
+# With --rev <commit> the folder holds exactly that commit (git archive of it, no uncommitted
+# work copied): scripts/tdd-check.py uses it to run the tests at the red checkpoint.
+#
+# Usage: scripts/qa-checkout.sh [--rev COMMIT] [REPO_DIR]        (default: current directory, HEAD)
 #        QA_DIR="$(scripts/qa-checkout.sh | head -n 1)"
-# Exit code: 0, or 1 when REPO_DIR is not a git repository or has no commit yet.
+# Exit code: 0, or 1 when REPO_DIR is not a git repository, has no commit yet, or COMMIT is unknown.
 set -euo pipefail
 
+rev=""
+if [ "${1:-}" = "--rev" ]; then
+  if [ -z "${2:-}" ]; then echo "qa-checkout: --rev needs a commit" >&2; exit 1; fi
+  rev="$2"
+  shift 2
+fi
 repo="${1:-.}"
 if ! top="$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null)"; then
   echo "qa-checkout: $repo is not inside a git repository" >&2
   exit 1
 fi
-if ! sha="$(git -C "$top" rev-parse --verify -q HEAD)"; then
-  echo "qa-checkout: $top has no commit yet; git archive needs HEAD" >&2
+if ! sha="$(git -C "$top" rev-parse --verify -q "${rev:-HEAD}^{commit}")"; then
+  if [ -n "$rev" ]; then echo "qa-checkout: unknown commit '$rev' in $top" >&2
+  else echo "qa-checkout: $top has no commit yet; git archive needs HEAD" >&2; fi
   exit 1
 fi
 
@@ -40,7 +50,13 @@ case "$real_dest/" in
     exit 1 ;;
 esac
 
-git -C "$top" archive HEAD | tar -x -f - -C "$dest"
+git -C "$top" archive "$sha" | tar -x -f - -C "$dest"
+
+if [ -n "$rev" ]; then
+  echo "$real_dest"
+  echo "QA checkout: git archive of ${sha:0:12} (--rev), 0 uncommitted file(s) copied, 0 deleted"
+  exit 0
+fi
 
 # Uncommitted work: changed tracked files (renames split into delete + add) and untracked,
 # non-ignored files — NUL-separated, so any file name is safe.

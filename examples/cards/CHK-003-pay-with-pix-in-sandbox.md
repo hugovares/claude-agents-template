@@ -2,6 +2,7 @@
 id: CHK-003
 title: Pay for an order with Pix through the gateway sandbox
 type: feature
+spec: checkout-pix
 epic: CHK
 release: R2
 priority: must

@@ -2,6 +2,7 @@
 id: CART-203
 title: Ready card whose dependency is done
 type: feature
+spec: sample
 epic: CART
 release: R1
 priority: should

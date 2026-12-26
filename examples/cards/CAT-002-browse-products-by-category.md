@@ -2,6 +2,7 @@
 id: CAT-002
 title: Browse products by category with price and Pix price
 type: feature
+spec: catalog-browsing
 epic: CAT
 release: R1
 priority: must

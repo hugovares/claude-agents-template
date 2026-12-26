@@ -2,6 +2,7 @@
 id: CART-205
 title: Card waiting on an in-progress dependency
 type: feature
+spec: sample
 epic: CART
 release: R2
 priority: should

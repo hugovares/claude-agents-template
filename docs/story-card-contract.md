@@ -29,7 +29,8 @@ A card that fails validation never reaches an implementation agent.
 | `size` | yes | `S` · `M`. **`L` is not allowed — split the card.** |
 | `status` | yes | `todo` · `in_progress` · `done` · `blocked` |
 | `depends_on` | yes | List of card IDs (may be empty). No cycles. |
-| `critical` | no | `true` → mutation testing required in the DoD (money, permissions, stock). |
+| `critical` | no | `true` → mutation testing required in the DoD (money, permissions, stock), and test-first (§11). |
+| `spec` | feature: yes | Capability the card belongs to, kebab-case (`catalog-browsing`): names the living spec `docs/specs/<spec>.md` (§11). The file must exist once the card's status is not `todo`, and mention the card's ID once it is `done`. |
 | `story` | yes | `as_a`, `i_want`, `so_that`. Infra cards use `developer` or `operator`. |
 | `nfr` | no | IDs from the NFR baseline (§4). Cards reference, never restate. |
 | `pipeline` | no | IDs from the pipeline baseline (`docs/pipeline-baseline.md`), e.g. `PIPE-WFSEC-04`. For cards that create or change CI/CD, workflows or IaC: the principles the card applies. Cards reference, never restate; not `nfr`, which is for product requirements. `lint-cards.py` rejects an ID the baseline doesn't define. |
@@ -154,9 +155,66 @@ Review findings that don't trigger rework must not get lost. `REVIEW_INBOX.md` (
 ## 10. Definition of Done (applies to every card)
 
 - Acceptance tests generated from the card's scenarios, written **before**
-  implementation, unchanged since they were locked (hash check).
+  implementation (`type: feature` or `critical: true`: one or more tests per AC ID, red checkpoint
+  `test(<ID>): failing tests for AC-…`, `RED-OK` from `product-qa-reviewer`) and unchanged since
+  they were locked, unless a `Test-change:` trailer records an approved change — proven by
+  `scripts/tdd-check.py --card <ID>` (§11). Other types record `tdd: exempt`.
+- Feature cards: the living spec `docs/specs/<spec>.md` is updated in the card's work and matches
+  what was delivered (`product-qa-reviewer` checks it); it mentions the card ID.
+- Any edit after a `product-qa-reviewer` PASS, small fixes included, went back to QA for the
+  affected criteria before the next checkpoint.
 - All gates green: typecheck, lint, unit + acceptance tests.
 - `critical: true` → mutation score ≥ 70% on the touched domain module.
 - Listed `analytics_events` emitted and covered by a test.
 - Code review: `APPROVED`, `SKIPPED` (docs-only diff), or round 2 ended with no BLOCKER or MAJOR open; MINOR and DOUBT findings listed in the PR and captured in `REVIEW_INBOX.md` (§9.1).
 - Card `status` updated in its frontmatter; `SESSION_LOG.md` entry added; checkpoint commit on the agent work branch.
+
+## 11. Test-first and living specs
+
+**Scope.** Mandatory for a card with `type: feature` or `critical: true`. Every other type
+(`infra`, `spike`, `chore`) is exempt, because its proof is often on the platform, and records
+`tdd: exempt` in the session metrics.
+
+**Red step.** The first task cards of an in-scope card are **test task cards**, one per
+implementing specialist (backend and frontend work → two), all before any implementation card.
+Each writes the acceptance tests from the card's Gherkin: one or more tests per `AC-n`, named or
+tagged with the AC ID, test files only, no production code. `product-qa-reviewer` gives each one
+`RED-OK` or `RED-FAIL` in a clean checkout: every new test fails, and for the right reason (an
+assertion or a missing symbol the implementation must provide — not a syntax error, a broken
+import of an existing module, or a test that cannot fail). `RED-OK` lists each test and its AC.
+A criterion that only proves itself on the platform (`PENDING-PLATFORM`) needs no local test. After
+every test card is `RED-OK`, the session makes **one** red checkpoint
+`test(<ID>): failing tests for AC-1..AC-n`; then the implementation cards run as usual (QA PASS,
+then `feat(<ID>)`).
+
+**Lock.** The test files of the red checkpoint do not change afterwards in the card, unless
+`product-qa-reviewer` approves the change (the test was wrong; it was not bent to fit the code).
+The commit that changes it then carries a trailer line per file:
+`Test-change: <file> — <reason> — approved by product-qa-reviewer`. Changing a locked test without it
+is a BLOCKER for `code-reviewer`.
+
+**Mechanical check.** `scripts/tdd-check.py --card <ID> [--base main] [--test-cmd "<cmd>"]...
+[--test-path <glob>]... [--install-cmd "<cmd>"]...` (run with the project's Python, it needs `yaml`):
+the red checkpoint exists, precedes the first `feat(<ID>)`/`fix(<ID>)`, touches only test files; in
+a clean checkout of the red commit at least one test command fails, at HEAD all pass; every file of
+the red commit is unchanged at HEAD unless a later commit has its `Test-change:` trailer. Exit 0
+prints `tdd: red-proven (...)` or `tdd: exempt (...)`; exit 1 prints one line per problem.
+`--test-cmd` is repeatable (unit and end-to-end, for example); without it the script reads every
+`- **Run <words> Tests:** `<command>`` bullet of `CONTEXT.md` §5. Default test paths: a `tests/`,
+`test/`, `__tests__/`, `e2e/` or `cypress/` directory, `*.test.*`, `*.spec.*`, `test_*.py`,
+`*_test.py`, `*_test.go`, `*Test.java`, `*Tests.cs`; add more with `--test-path`. The result goes to
+`tdd:` in `SESSION_LOG.md` (`red-proven` | `exempt` | `missing`).
+
+**Living spec.** One file per capability, `docs/specs/<capability>.md`, from
+`docs/specs/TEMPLATE.md`: what the capability does today, its behaviours (each with card ID, AC IDs
+and test file), known limits, out of scope. A feature card declares it with `spec: <capability>`.
+The linter requires the file once the card is not `todo`, and that it mentions a `done` card's ID.
+The implementing specialist updates it in the card's work; `product-qa-reviewer` checks it matches
+what was delivered. The template's own `docs/specs/catalog-browsing.md` and `checkout-pix.md` are
+documentation for the sample cards in `examples/cards/` and are not installed; `docs/specs/`
+files in a project belong to the project.
+
+**Sample cards.** `examples/cards/*.md` (`CAT-002`, `CHK-003`, `INFRA-001`) are fragments: they
+depend on cards that are not in the set, and `INFRA-001` repeats an ID of `examples/cards/r0/`.
+Lint them as `scripts/lint-cards.py --allow-external-deps examples/cards/CAT-002-*.md
+examples/cards/CHK-003-*.md`; the `r0/` set lints on its own (its cards are `infra`, exempt).

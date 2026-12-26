@@ -28,7 +28,7 @@ SESSION = "11111111-2222-3333-4444-555555555555"
 TRANSCRIPT = PROJECTS / "-Users-dev-shop" / f"{SESSION}.jsonl"
 
 EXPECTED_LOG = """\
-  - design: orchestration-skill-v3 (session: claude-sonnet-5-5)
+  - design: orchestration-skill-v4 (session: claude-sonnet-5-5)
   - agents:
     - backend-architect: model=claude-sonnet-5-5+claude-haiku-5-5 tokens=13204 (in=4 cc=5100 cr=7000 out=1100)
     - product-qa-reviewer: model=claude-opus-5-5 tokens=3204 (in=4 cc=3000 cr=0 out=200)
@@ -109,7 +109,7 @@ def test_session_without_subagents(tmp_path):
     transcript = tmp_path / "solo.jsonl"
     shutil.copy(TRANSCRIPT, transcript)
     result = run("--transcript", str(transcript), "--log")
-    assert result.stdout == ("  - design: orchestration-skill-v3 (session: claude-sonnet-5-5)\n"
+    assert result.stdout == ("  - design: orchestration-skill-v4 (session: claude-sonnet-5-5)\n"
                              "  - agents: none\n"
                              "  - session_total: tokens=3066 (in=6 cc=1200 cr=1500 out=360)\n")
 
@@ -174,7 +174,7 @@ def test_session_end_protocol_design_line_from_the_fixture():
     single definition, model from the main transcript's message.model (not the subagents')."""
     result = run("--transcript", str(TRANSCRIPT), "--log")
     assert result.returncode == 0, result.stderr
-    assert result.stdout.splitlines()[0] == "  - design: orchestration-skill-v3 (session: claude-sonnet-5-5)"
+    assert result.stdout.splitlines()[0] == "  - design: orchestration-skill-v4 (session: claude-sonnet-5-5)"
 
 
 def test_synthetic_model_is_not_a_model(tokens):
@@ -186,13 +186,13 @@ def test_model_switch_mid_session_joins_models_in_order_of_first_use(tmp_path):
                                                       "claude-sonnet-5"])
     result = run("--transcript", str(transcript), "--log")
     assert result.stdout.splitlines()[0] == \
-        "  - design: orchestration-skill-v3 (session: claude-sonnet-5+claude-sonnet-5-5)"
+        "  - design: orchestration-skill-v4 (session: claude-sonnet-5+claude-sonnet-5-5)"
 
 
 def test_no_model_in_transcript_is_unknown_not_guessed(tmp_path):
     transcript = write_session(tmp_path / "s.jsonl", ["<synthetic>"])
     result = run("--transcript", str(transcript), "--log")
-    assert result.stdout.splitlines()[0] == "  - design: orchestration-skill-v3 (session: ?)"
+    assert result.stdout.splitlines()[0] == "  - design: orchestration-skill-v4 (session: ?)"
 
 
 def test_design_override_for_an_experiment():

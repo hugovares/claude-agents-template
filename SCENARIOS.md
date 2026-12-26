@@ -443,6 +443,62 @@ This dry-run checks *behavior*. It doesn't catch a purely structural mistake —
 **Expected artifact:** `check-pipeline: error: no workflow found under .` on stderr and exit 1 (`--json`: the same message under `errors`, exit 1). Without the flag the same call exits 0, as before.
 **Why it matters:** confirms a CI gate built on the script cannot pass vacuously because its path is wrong.
 
+### 60. A feature card gets its test task card first
+**Prompt:** "/orchestrate CAT-002" — `type: feature`, five `AC-n`, work for `backend-architect` only.
+**Expected path:** A — direct to implementation, test-first.
+**Expected agents:** `backend-architect` (test task card: tests only, named by AC ID, no production code) → `product-qa-reviewer` (verdict `RED-OK`) → the session makes `test(CAT-002): failing tests for AC-1..AC-5` → `backend-architect` (implementation card, makes them pass, updates `docs/specs/catalog-browsing.md`) → `product-qa-reviewer` (spec check, `scripts/tdd-check.py`, PASS) → `feat(CAT-002)` checkpoint → one `code-reviewer` pass.
+**Expected artifact:** `PLAN.md` with the test card before every implementation card; the red commit holds only test files; `tdd: red-proven` in the log entry.
+**Why it matters:** confirms test-first is planned, proven and checkpointed, not left to the specialist's good will.
+
+### 61. A card with backend and frontend work gets two test cards and one red checkpoint
+**Prompt:** "/orchestrate CAT-002" — `type: feature`, a screen and an API.
+**Expected path:** A — test-first, two implementing specialists.
+**Expected agents:** `backend-architect` test card and `frontend-engineer` test card (each tests only), each with its own `RED-OK`/`RED-FAIL` from `product-qa-reviewer`, all before any implementation card; then **one** `test(CAT-002): ...` checkpoint; then the two implementation cards, each with its PASS.
+**Expected artifact:** a single `test(<ID>)` commit in `git log`, never one per specialist; `tdd-check.py` accepts it.
+**Why it matters:** confirms the red step scales to several specialists without several red commits or implementation starting early.
+
+### 62. `RED-FAIL`: a test that cannot fail, or fails for the wrong reason
+**Prompt:** "/orchestrate CAT-002" — a test task card whose tests include an assertion that is always true, and another that fails with a syntax error / an import of an existing module that is broken.
+**Expected path:** the red step.
+**Expected agents:** `product-qa-reviewer` returns `RED-FAIL` naming each test and why, in a clean checkout; the session sends it back to the same specialist; no `test(<ID>)` commit and no implementation card until `RED-OK`. It counts as a QA rejection (cap of 2, then the human is asked).
+**Expected artifact:** no red checkpoint; `qa_rejections` counts the `RED-FAIL`.
+**Why it matters:** confirms a red that is red for the wrong reason (or not red) is not accepted as proof.
+
+### 63. Implementation before the red checkpoint
+**Prompt:** `python3 scripts/tdd-check.py --card CAT-002` on a branch where `feat(CAT-002)` comes before `test(CAT-002): failing tests ...`, or where no red checkpoint exists, or whose red commit touches a non-test file, or whose tests pass at the red commit.
+**Expected path:** none — the script (run by `product-qa-reviewer` before its final PASS, and by the session for the `tdd:` metric).
+**Expected agents:** none.
+**Expected artifact:** exit 1 with one `tdd-check: CAT-002: ...` line per problem (`implementation before red`, `no red checkpoint`, `non-test files: ...`, `every test command passed; at least one must fail`); the QA verdict is not PASS; the log says `tdd: missing`.
+**Why it matters:** confirms test-first is checked against git history, not asserted.
+
+### 64. A locked test changed: without the trailer, then with it
+**Prompt:** "/orchestrate CAT-002" — after the red checkpoint a specialist edits a test file of that commit. (a) No `Test-change:` trailer anywhere after the red commit. (b) `product-qa-reviewer` approved the change as a wrong test, and the commit message ends with `Test-change: tests/cart.test.ts — asserted the wrong total — approved by product-qa-reviewer`.
+**Expected path:** the delivery and the code review.
+**Expected agents:** (a) `code-reviewer` reads git and reports a BLOCKER for the locked test; `tdd-check.py` exits 1 naming the file. (b) `product-qa-reviewer` approves (never a test bent to fit the code), the session writes the trailer, `tdd-check.py` accepts it and `code-reviewer` raises nothing.
+**Expected artifact:** (a) `CHANGES-REQUESTED` with the BLOCKER, `tdd: missing`; (b) `tdd: red-proven`.
+**Why it matters:** confirms the lock stops tests from being bent to fit the code while leaving a path for a genuinely wrong test.
+
+### 65. An infra card is exempt; two test commands
+**Prompt:** (a) "/orchestrate INFRA-002" — `type: infra`. (b) "/orchestrate CAT-002" in a project whose `CONTEXT.md` §5 records `- **Run Tests:** ...` and `- **Run E2E Tests:** ...`.
+**Expected path:** (a) A without a red step; (b) A, test-first.
+**Expected agents:** (a) no test task card, `tdd: exempt`, `tdd-check.py` prints `tdd: exempt (type: infra, ...)`. (b) `tdd-check.py` reads both commands: at the red commit at least one fails, at HEAD both pass.
+**Expected artifact:** (a) `tdd: exempt` in the entry; (b) `tdd: red-proven`.
+**Why it matters:** confirms the scope (`feature` or `critical`) and that several test commands are one proof.
+
+### 66. A feature card without `spec:`, with a missing spec, or a done card the spec never mentions
+**Prompt:** `python3 scripts/lint-cards.py` over (a) a `type: feature` card with no `spec:`; (b) an `in_progress` card whose `docs/specs/<spec>.md` does not exist; (c) a `todo` card in the same state as (b); (d) a `done` card whose spec does not mention its ID.
+**Expected path:** none — the linter (session start, step 4).
+**Expected agents:** none.
+**Expected artifact:** (a) `a/schema ... 'spec' is a required property`; (b) `m/spec ... does not exist`; (c) no problem; (d) `m/spec ... does not mention <ID>`.
+**Why it matters:** confirms the living spec exists when work has started and is kept up to date when the card closes, without turning a not-yet-started card red.
+
+### 67. An edit after a PASS goes back to QA
+**Prompt:** "/orchestrate CAT-002" — `product-qa-reviewer` PASSed a task card; the session then notices a one-line fix (or the human asks for a small tweak) before the checkpoint.
+**Expected path:** the delivery loop.
+**Expected agents:** the owning specialist makes the edit; `product-qa-reviewer` re-checks the affected criteria in a clean checkout and returns a new per-criterion verdict; only then the checkpoint. The session never edits it itself and never commits on the old PASS.
+**Expected artifact:** a second verdict for that task card before the `feat`/`fix` commit.
+**Why it matters:** confirms no PASS covers code that changed after it, however small the change.
+
 ---
 
 *This file is the source of truth for "what the agents must be able to handle." The README's summary table is derived from it — update this file first, then reflect changes in the README.*

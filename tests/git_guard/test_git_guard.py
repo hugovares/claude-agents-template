@@ -54,6 +54,15 @@ def test_allowed_simple_commit_on_agent_branch(agent_repo):
     assert_allowed(guard('git commit -m "checkpoint"', agent_repo))
 
 
+def test_red_checkpoint_and_test_change_trailer_are_allowed_on_agent_branch(agent_repo):
+    assert_allowed(guard('git commit -m "test(CAT-002): failing tests for AC-1..AC-5"', agent_repo))
+    trailer = ('git commit -m "fix(CAT-002): correct the test" -m "Test-change: tests/cart.test.ts '
+               '\u2014 asserted the wrong total \u2014 approved by product-qa-reviewer"')
+    assert_allowed(guard(trailer, agent_repo))
+    assert_blocked(guard('git commit -m "test(CAT-002): failing tests for AC-1..AC-5"', agent_repo.parent / "nope"),
+                   "not inside a git repository")
+
+
 def test_message_that_looks_like_a_flag_is_not_a_flag(agent_repo):
     assert_allowed(guard('git commit -m "-n"', agent_repo))
     assert_allowed(guard('git commit -m "use --amend later"', agent_repo))

@@ -2,6 +2,7 @@
 id: CART-206
 title: Card depending on a missing card
 type: feature
+spec: sample
 epic: CART
 release: R2
 priority: should

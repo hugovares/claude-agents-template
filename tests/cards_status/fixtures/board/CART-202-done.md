@@ -2,6 +2,7 @@
 id: CART-202
 title: Done card
 type: feature
+spec: sample
 epic: CART
 release: R1
 priority: should

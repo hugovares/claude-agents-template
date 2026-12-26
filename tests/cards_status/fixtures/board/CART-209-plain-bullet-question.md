@@ -2,6 +2,7 @@
 id: CART-209
 title: Card with a plain-bullet open question
 type: feature
+spec: sample
 epic: CART
 release: R2
 priority: should

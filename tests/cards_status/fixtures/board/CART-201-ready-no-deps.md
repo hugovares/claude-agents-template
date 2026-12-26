@@ -2,6 +2,7 @@
 id: CART-201
 title: Ready card without dependencies
 type: feature
+spec: sample
 epic: CART
 release: R1
 priority: should

@@ -20,7 +20,7 @@ Entry format — the heading time is local, with its UTC offset, taken from
 - Human decision: accepted the 2s p95 on the listing for now — catalog under 500 items; revisit in CAT-009
 - Metrics:
   - card: CAT-002
-  - design: orchestration-skill-v3 (session: claude-sonnet-5-5)
+  - design: orchestration-skill-v4 (session: claude-sonnet-5-5)
   - outcome: done
   - acceptance: 3/4
   - qa_rejections: 1
@@ -30,6 +30,7 @@ Entry format — the heading time is local, with its UTC offset, taken from
   - review_findings: blocker=1 major=2 minor=1 doubt=1
   - review_fixed: 3
   - review_escaped: human:
+  - tdd: red-proven
   - agents:
     - backend-architect: model=claude-sonnet-5-5 tokens=1284310 (in=96 cc=88412 cr=1179544 out=16258) duration=6m12s
     - code-reviewer: model=claude-opus-5-5 tokens=310402 (in=22 cc=60120 cr=240118 out=10242) duration=4m20s
@@ -90,6 +91,14 @@ Metrics — same fields in every entry, so runs of the same card compare
   `human:` for the human to fill in later, like `post_delivery_fixes`. Entries
   from before the code review exist without these four fields; they stay
   valid and print empty cells.
+- `tdd`: `red-proven` | `exempt` | `missing`, copied from the last line of
+  `python3 scripts/tdd-check.py --card <ID>` (never estimated): `tdd: red-proven (...)` →
+  `red-proven`; `tdd: exempt (...)` → `exempt` (a card that is neither `type: feature` nor
+  `critical: true`); the script failing (no red checkpoint, implementation before it, a locked test
+  changed without its `Test-change:` trailer) → `missing`, and the problems go in `Learnings:`.
+  A session that never reached a code-changing task card (path C, a stop before it) writes
+  `missing`. Entries from before design `orchestration-skill-v4` have no `tdd`; they stay valid
+  and print an empty cell.
 - `agents`: one line per specialist type used (its runs summed), with its
   `model=` (from its transcripts, same rules as the session's model), its
   tokens and the duration its Agent tool result reported. Entries before
@@ -113,6 +122,9 @@ Metrics — same fields in every entry, so runs of the same card compare
   subagent's last context size, not what it consumed — don't put it here.
   Entries before this format (`tokens=<n>` alone, or `tokens=?`) are kept as
   written; don't compare them with the new totals.
+- `design: orchestration-skill-v4` adds the test-first red step (a test task card with its own
+  verdict `RED-OK`/`RED-FAIL`, the `test(<ID>)` checkpoint) and the `tdd` field; `v3` entries have
+  no `tdd` and aren't comparable on `qa_rejections` with v4 runs, where a `RED-FAIL` also counts.
 - `design: orchestration-skill-v3` adds the code-review gate and its four
   `review_*` fields; `orchestration-skill-v2` entries, from before it, have
   neither and aren't comparable on `qa_rejections`/`post_delivery_fixes` with

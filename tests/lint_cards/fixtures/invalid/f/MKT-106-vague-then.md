@@ -2,6 +2,7 @@
 id: MKT-106
 title: Subscribe to the newsletter from the footer
 type: feature
+spec: sample
 epic: MKT
 release: R4
 priority: should

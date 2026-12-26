@@ -490,3 +490,28 @@ def test_no_flag_on_a_terminal_answered_n_or_nothing_copies_nothing(tmp_path, an
     result = install_on_terminal(tmp_path, answer)
     assert "Add the suggested R0 cards to cards/? [y/N]" in result.stdout
     assert cards_in(tmp_path) == [] and "R0 cards not added" in result.stdout
+
+
+def test_specs_template_is_copied_and_always_overwritten_and_project_specs_are_kept(tmp_path):
+    install(tmp_path)
+    template = tmp_path / "docs" / "specs" / "TEMPLATE.md"
+    assert template.read_text() == (REPO_ROOT / "docs" / "specs" / "TEMPLATE.md").read_text()
+    template.write_text("edited")
+    (tmp_path / "docs" / "specs" / "catalog-browsing.md").write_text("# project spec\n")
+    install(tmp_path)
+    assert template.read_text() == (REPO_ROOT / "docs" / "specs" / "TEMPLATE.md").read_text()
+    assert (tmp_path / "docs" / "specs" / "catalog-browsing.md").read_text() == "# project spec\n"
+
+
+def test_example_specs_are_not_installed_and_docs_specs_is_created_when_absent(tmp_path):
+    install(tmp_path)
+    assert sorted(p.name for p in (tmp_path / "docs" / "specs").iterdir()) == ["TEMPLATE.md"]
+
+
+def test_tdd_check_script_is_installed_executable_and_runs(tmp_path):
+    install(tmp_path)
+    script = tmp_path / "scripts" / "tdd-check.py"
+    assert script.read_text() == (REPO_ROOT / "scripts" / "tdd-check.py").read_text()
+    assert script.stat().st_mode & 0o111
+    result = subprocess.run([sys.executable, str(script), "--help"], capture_output=True, text=True)
+    assert result.returncode == 0 and "--test-cmd" in result.stdout

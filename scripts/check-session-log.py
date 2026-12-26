@@ -11,7 +11,9 @@ Two modes:
                 - the `Metrics:` block is present with every field the entry's design has
                   (the template's list; the four `review_*` fields exist from design
                   orchestration-skill-v3 on and are left out when the card never reached the
-                  code review, but all four are there once one is), none of them empty.
+                  code review, but all four are there once one is; `tdd` exists from design
+                  orchestration-skill-v4 on and is `red-proven`, `exempt` or `missing`), none of
+                  them empty.
               Fails with a message saying how to fix the entry; the session fixes it and re-runs.
   default     Every entry, format only (safe for CI, never fails on what a human filled in later):
                 - every `Human proof:` is `AC-<n> — <value>` and every `Human decision:` is not empty;
@@ -37,6 +39,9 @@ HUMAN = "human:"
 # Designs from before the code-review gate: no review_* fields. Any other name (the current
 # design, or an experiment's own) is checked in full.
 LEGACY_DESIGNS = {"orchestrator-subagent", "orchestration-skill", "orchestration-skill-v2"}
+# Designs from before the test-first red step: no `tdd` field (entries stay valid as written).
+PRE_TDD_DESIGNS = LEGACY_DESIGNS | {"orchestration-skill-v3"}
+TDD_VALUES = {"red-proven", "exempt", "missing"}
 BASE_FIELDS = ["card", "design", "outcome", "acceptance", "qa_rejections", "human_interventions",
                "post_delivery_fixes", "agents", "session_total"]
 REVIEW_FIELDS = ["review_rounds", "review_findings", "review_fixed", "review_escaped"]
@@ -63,6 +68,10 @@ class Entry:
     def design(self) -> str:
         value = self.metrics.get("design", (0, ""))[1]
         return value.split()[0] if value.split() else ""
+
+    @property
+    def pre_tdd(self) -> bool:
+        return self.design in PRE_TDD_DESIGNS
 
     @property
     def legacy(self) -> bool:
@@ -121,6 +130,9 @@ def check_format(entry: Entry, problems: list[tuple[int, str]]) -> None:
     for name in HUMAN_FIELDS:
         if name in entry.metrics and not entry.metrics[name][1]:
             problems.append((entry.metrics[name][0], f"{name} is empty: write `human:` or the value"))
+    if "tdd" in entry.metrics and entry.metrics["tdd"][1] not in TDD_VALUES:
+        problems.append((entry.metrics["tdd"][0], f"tdd is `{entry.metrics['tdd'][1][:30]}`: "
+                                                  f"use one of {', '.join(sorted(TDD_VALUES))}"))
     # An entry with no design cannot be placed (a stub from a stopped session): lenient like old ones.
     if not entry.legacy and entry.design and entry.metrics_line is not None:
         review_started = any(name in entry.metrics for name in REVIEW_FIELDS)
@@ -146,7 +158,7 @@ def check_session(entry: Entry, problems: list[tuple[int, str]]) -> None:
     # delivery.md: a card that never reached the code review (path C, an early stop) leaves the four
     # review_* fields out; once one is written, all four are.
     review_started = any(name in entry.metrics for name in REVIEW_FIELDS)
-    required = BASE_FIELDS + (REVIEW_FIELDS if review_started else [])
+    required = BASE_FIELDS + (REVIEW_FIELDS if review_started else []) + ([] if entry.pre_tdd else ["tdd"])
     for name in required:
         if name not in entry.metrics:
             problems.append((entry.metrics_line, f"metrics field {name} is missing"))

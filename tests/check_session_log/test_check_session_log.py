@@ -16,8 +16,9 @@ REVIEW = """  - review_rounds: 1
 """
 
 
-def entry(heading="2026-12-25 21:19 -03:00 — INFRA-018", design="orchestration-skill-v3 (session: claude-sonnet-5-5)",
-          outcome="done", proofs=(), decisions=(), fixes="human:", escaped="human:", review=True, drop=(), extra=""):
+def entry(heading="2026-12-25 21:19 -03:00 — INFRA-018", design="orchestration-skill-v4 (session: claude-sonnet-5-5)",
+          outcome="done", proofs=(), decisions=(), fixes="human:", escaped="human:", review=True, drop=(), extra="",
+          tdd="red-proven"):
     lines = [f"## {heading}", "- Done: x", "- Blocked: none."]
     lines += [f"- Human proof: {p}" for p in proofs] + [f"- Human decision: {d}" for d in decisions]
     metrics = {
@@ -27,6 +28,8 @@ def entry(heading="2026-12-25 21:19 -03:00 — INFRA-018", design="orchestration
     if review:
         metrics |= {"review_rounds": "1", "review_findings": "blocker=0 major=0 minor=1 doubt=0",
                     "review_fixed": "0", "review_escaped": escaped}
+    if tdd is not None:
+        metrics["tdd"] = tdd
     metrics |= {"agents": "", "session_total": "tokens=1 (in=1 cc=0 cr=0 out=0) duration=4m"}
     lines.append("- Metrics:")
     for key, value in metrics.items():
@@ -190,3 +193,28 @@ def test_realistic_entries_of_the_three_deviations(tmp_path):
     ok(check(tmp_path, a, b, c))  # format only: these are fine for CI once a human has edited them
     for log, fragment in ((a, "Human proof value"), (b, "pending-platform-proof needs"), (c, "human-only")):
         fails(check(tmp_path, log, session=True), fragment)
+
+
+# ---------- tdd (design orchestration-skill-v4) ----------
+
+@pytest.mark.parametrize("value", ["red-proven", "exempt", "missing"])
+def test_tdd_values_pass(tmp_path, value):
+    ok(check(tmp_path, entry(tdd=value), session=True))
+
+
+def test_v4_entry_without_tdd_fails_session(tmp_path):
+    fails(check(tmp_path, entry(tdd=None), session=True), "tdd is missing")
+
+
+def test_v3_entry_needs_no_tdd(tmp_path):
+    ok(check(tmp_path, entry(design="orchestration-skill-v3 (session: claude-sonnet-5-5)", tdd=None), session=True))
+    ok(check(tmp_path, entry(design="orchestration-skill-v3 (session: claude-sonnet-5-5)", tdd=None)))
+
+
+def test_unknown_tdd_value_fails_both_modes(tmp_path):
+    fails(check(tmp_path, entry(tdd="green")), "tdd is `green`")
+    fails(check(tmp_path, entry(tdd="green"), session=True), "tdd is `green`")
+
+
+def test_empty_tdd_fails_session(tmp_path):
+    fails(check(tmp_path, entry(tdd=""), session=True), "tdd is empty")

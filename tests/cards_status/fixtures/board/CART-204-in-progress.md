@@ -2,6 +2,7 @@
 id: CART-204
 title: Card in progress
 type: feature
+spec: sample
 epic: CART
 release: R2
 priority: should

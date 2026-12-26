@@ -31,7 +31,10 @@ src/
 ## 5. Development and Validation Scripts
 - **Run the application:** `npm run dev` or `python main.py`
 - **Run Tests:** `npm run test`
+- **Run E2E Tests:** `npm run test:e2e` <!-- optional: one bullet per test command, same format -->
 - **Run Linter:** `npm run lint`
+
+> **Test commands format (read by `scripts/tdd-check.py`):** one bullet per command in this section, `- **Run <words> Tests:** `<command>`` — the bold label starts with `Run` and ends with `Tests` (`Run Tests`, `Run Unit Tests`, `Run E2E Tests`), the command in backticks. Test-first (`docs/story-card-contract.md` §11) needs the red commit to fail at least one of them and HEAD to pass all of them. Delete the E2E line if the project has none.
 
 ### Required local tools
 > Checked at the start of every `/orchestrate` session (`.claude/skills/orchestrate/reference/session-protocol.md` §Start). A missing tool stops the session with a question to the human; the agents never install anything. One row per tool; the check command must exit 0 when the tool is usable. Python tooling (`scripts/lint-cards.py`, `scripts/cards-status.py`, the card readiness check of `card-branch-guard.sh`) needs `yaml`, which exists only in the project venv: run it with `.venv/bin/python` (`pip install -r requirements-dev.txt` inside it).

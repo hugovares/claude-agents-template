@@ -14,7 +14,7 @@ LOG = FIXTURES / "SESSION_LOG.md"
 TEMPLATE = REPO_ROOT / "SESSION_LOG.md.template"
 COLUMNS = ["date", "topic", "card", "design", "outcome", "acceptance", "qa_rejections",
            "human_interventions", "post_delivery_fixes", "review_rounds", "review_findings",
-           "review_fixed", "review_escaped", "agents", "session_total"]
+           "review_fixed", "review_escaped", "tdd", "agents", "session_total"]
 
 
 @pytest.fixture(scope="module")
@@ -207,7 +207,7 @@ def test_agents_with_model_and_the_current_format_mix_in_one_log(metrics):
 
 def test_template_example_agents_carry_their_model(metrics):
     row = metrics.rows(template_example())[0]
-    assert row["design"].startswith("orchestration-skill-v3 (session: ")
+    assert row["design"].startswith("orchestration-skill-v4 (session: ")
     assert all(agent.split(" ")[1].startswith("model=") for agent in row["agents"].split("; "))
 
 
@@ -319,3 +319,15 @@ def test_template_documents_and_exemplifies_the_review_fields(metrics):
     assert row["review_findings"] == "blocker=1 major=2 minor=1 doubt=1"
     for field in ("review_rounds", "review_findings", "review_fixed", "review_escaped"):
         assert f"`{field}`" in text
+
+
+def test_tdd_field_is_read_and_older_entries_print_an_empty_cell(metrics):
+    text = """## 2026-12-26 10:00 -03:00 — CAT-002
+- Metrics:
+  - card: CAT-002
+  - design: orchestration-skill-v4 (session: claude-sonnet-5-5)
+  - outcome: done
+  - tdd: red-proven
+"""
+    assert metrics.rows(text)[0]["tdd"] == "red-proven"
+    assert metrics.rows(text.replace("  - tdd: red-proven\n", ""))[0]["tdd"] == ""

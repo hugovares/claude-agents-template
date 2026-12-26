@@ -132,8 +132,9 @@ def test_sibling_problems_are_not_reported(linter):
     assert run_files(linter, FIXTURES / "invalid" / "k" / "MKT-113-todo-dependency.md") == []
 
 
-def cli(*args):
-    return subprocess.run([sys.executable, str(LINTER_PATH), *map(str, args)],
+def cli(*args, specs=True):
+    extra = ["--specs-dir", str(FIXTURES / "specs")] if specs else []
+    return subprocess.run([sys.executable, str(LINTER_PATH), *extra, *map(str, args)],
                           capture_output=True, text=True, cwd=REPO_ROOT)
 
 
@@ -202,3 +203,77 @@ def test_pipeline_field_without_the_baseline_file_is_an_error(linter, monkeypatc
     monkeypatch.setattr(linter, "PIPELINE_BASELINE_PATH", tmp_path / "missing.md")
     problems = linter.lint(linter.collect_files([str(FIXTURES / "valid" / "CART-001-subscribe-done.md")]))
     assert [p.rule for p in problems] == ["l/pipeline-id"]
+
+
+# ---- `spec:` (contract §2, §11) ----
+
+FEATURE_CARD = (FIXTURES / "valid" / "CART-002-subscribe-in-progress.md").read_text()
+
+
+def spec_card(tmp_path, status="in_progress", spec_line="spec: my-capability", card_id="CART-002"):
+    text = FEATURE_CARD.replace("status: in_progress", f"status: {status}")
+    text = text.replace("spec: sample\n", f"{spec_line}\n" if spec_line else "")
+    path = tmp_path / "cards" / f"CART-002-subscribe.md"
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(text)
+    return path
+
+
+def lint_spec(linter, tmp_path, path):
+    return [p for p in linter.lint([path], specs_dir=tmp_path / "specs") if p.rule != "g/missing-dep"]
+
+
+def test_feature_card_without_spec_fails_the_schema(linter, tmp_path):
+    problems = lint_spec(linter, tmp_path, spec_card(tmp_path, spec_line=""))
+    assert [p.rule for p in problems] == ["a/schema"]
+    assert "'spec' is a required property" in problems[0].message
+
+
+def test_non_feature_card_needs_no_spec(linter, tmp_path):
+    path = spec_card(tmp_path, spec_line="")
+    path.write_text(path.read_text().replace("type: feature", "type: chore"))
+    assert lint_spec(linter, tmp_path, path) == []
+
+
+def test_spec_name_must_be_kebab_case(linter, tmp_path):
+    problems = lint_spec(linter, tmp_path, spec_card(tmp_path, spec_line="spec: My_Capability"))
+    assert [p.rule for p in problems] == ["a/schema"]
+
+
+def test_todo_card_needs_no_spec_file(linter, tmp_path):
+    assert lint_spec(linter, tmp_path, spec_card(tmp_path, status="todo")) == []
+
+
+def test_in_progress_card_needs_the_spec_file(linter, tmp_path):
+    problems = lint_spec(linter, tmp_path, spec_card(tmp_path))
+    assert [p.rule for p in problems] == ["m/spec"]
+    assert "my-capability.md does not exist" in problems[0].message
+
+
+def test_in_progress_card_with_its_spec_passes(linter, tmp_path):
+    (tmp_path / "specs").mkdir()
+    (tmp_path / "specs" / "my-capability.md").write_text("# Spec\n")
+    assert lint_spec(linter, tmp_path, spec_card(tmp_path)) == []
+
+
+def test_done_card_spec_must_mention_the_card_id(linter, tmp_path):
+    (tmp_path / "specs").mkdir()
+    spec = tmp_path / "specs" / "my-capability.md"
+    spec.write_text("# Spec\nNothing about the card.\n")
+    problems = lint_spec(linter, tmp_path, spec_card(tmp_path, status="done"))
+    assert [p.rule for p in problems] == ["m/spec"] and "does not mention CART-002" in problems[0].message
+    spec.write_text("# Spec\n| Behaviour | CART-002 | AC-1 | tests/x |\n")
+    assert lint_spec(linter, tmp_path, spec_card(tmp_path, status="done")) == []
+
+
+def test_cli_specs_dir_option(tmp_path):
+    path = spec_card(tmp_path)
+    bad = cli("--specs-dir", tmp_path / "specs", "--allow-external-deps", path, specs=False)
+    assert bad.returncode == 1 and ":m/spec:" in bad.stdout
+
+
+def test_example_cards_name_a_spec_that_exists():
+    for card_file, spec in (("CAT-002-browse-products-by-category.md", "catalog-browsing"),
+                            ("CHK-003-pay-with-pix-in-sandbox.md", "checkout-pix")):
+        assert f"\nspec: {spec}\n" in (EXAMPLES / card_file).read_text()
+        assert (REPO_ROOT / "docs" / "specs" / f"{spec}.md").is_file()

@@ -2,6 +2,7 @@
 id: ADM-102
 title: Subscribe to the newsletter from the footer
 type: feature
+spec: sample
 epic: ADM
 release: R4
 priority: should

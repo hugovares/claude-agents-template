@@ -2,6 +2,7 @@
 id: CART-210
 title: Card whose question is checked
 type: feature
+spec: sample
 epic: CART
 release: R2
 priority: should

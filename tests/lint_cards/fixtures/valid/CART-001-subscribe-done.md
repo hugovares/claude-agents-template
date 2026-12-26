@@ -2,6 +2,7 @@
 id: CART-001
 title: Subscribe to the newsletter from the footer
 type: feature
+spec: sample
 epic: CART
 release: R4
 priority: should

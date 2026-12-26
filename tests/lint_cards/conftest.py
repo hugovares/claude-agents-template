@@ -16,3 +16,9 @@ def linter():
     sys.modules["lint_cards"] = module
     spec.loader.exec_module(module)
     return module
+
+
+@pytest.fixture(autouse=True)
+def fixture_specs(linter, monkeypatch):
+    """Feature fixtures say `spec: sample`; the real docs/specs/ is not their business."""
+    monkeypatch.setattr(linter, "SPECS_DIR", Path(__file__).resolve().parent / "fixtures" / "specs")
