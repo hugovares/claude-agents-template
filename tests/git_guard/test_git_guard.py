@@ -617,3 +617,97 @@ def test_the_skills_push_and_draft_pr_commands_are_allowed(tmp_path):
     assert command.startswith("gh pr create --draft --base main")
     assert_allowed(guard(command, repo))
     assert_blocked(guard(command.replace("--draft ", ""), repo), "without --draft")
+
+
+# ---------- in-place editors: sed -i, perl -i ----------
+
+INPLACE_BLOCKED = [
+    "sed -i 's/a/b/' f",
+    "sed -i.bak 's/a/b/' f",
+    "sed -i '' 's/a/b/' f",
+    "sed -ni 's/a/b/p' f",
+    "sed -Ei 's/a+/b/' f",
+    "sed -E -i 's/a+/b/' f",
+    "sed -e 's/a/b/' -i f",
+    "sed 's/a/b/' -i f",
+    "sed -s -n -i p f",
+    "sed --in-place 's/a/b/' f",
+    "sed --in-place=.bak 's/a/b/' f",
+    "sed --i 's/a/b/' f",
+    "sed --in-pl 's/a/b/' f",
+    "gsed -i 's/a/b/' f",
+    "/usr/bin/sed -i 's/a/b/' f",
+    "perl -i -pe 's/a/b/' f",
+    "perl -pi -e 's/a/b/' f",
+    "perl -pi.bak -e 's/a/b/' f",
+    "perl -0777 -pi -e 's/a/b/' f",
+    "perl -i.orig -ne 'print' f",
+    "perl -e 'print 1' -i f",
+    "/usr/bin/perl -pi -e 's/a/b/' f",
+    "FOO=1 sed -i 's/a/b/' f",
+    "sudo sed -i 's/a/b/' f",
+    "cat f | sed -i 's/a/b/' g",
+    "echo hi && sed -i 's/a/b/' f",
+]
+
+
+@pytest.mark.parametrize("command", INPLACE_BLOCKED)
+def test_in_place_edits_are_blocked(main_repo, command):
+    assert_blocked(guard(command, main_repo), "in-place", "Edit tool")
+
+
+@pytest.mark.parametrize("command", [
+    "cd /tmp && sed -i 's/a/b/' f",
+    "git -C . status; sed -i 's/a/b/' f",
+    'bash -c "sed -i \'s/a/b/\' f"',
+    "sh -c 'perl -pi -e s/a/b/ f'",
+    "eval \"sed -i 's/a/b/' f\"",
+    "echo $(sed -i 's/a/b/' f)",
+    "echo `perl -pi -e 's/a/b/' f`",
+    "(cd x && sed -i 's/a/b/' f)",
+    "{ sed -i 's/a/b/' f; }",
+    "bash <<'EOF'\nsed -i 's/a/b/' f\nEOF",
+    "sed -i 's/a/b/' \\\n  f",
+])
+def test_in_place_edits_are_blocked_in_every_form_the_parser_reads(main_repo, command):
+    assert_blocked(guard(command, main_repo), "in-place")
+
+
+def test_in_place_edits_are_blocked_for_subagents_too(agent_repo):
+    assert_blocked(guard("sed -i 's/a/b/' f", agent_repo, agent_id="sub-1"), "in-place")
+
+
+def test_in_place_edit_with_unbalanced_quotes_is_blocked(main_repo):
+    assert_blocked(guard("sed -i 's/a/b f", main_repo), "in-place")
+
+
+@pytest.mark.parametrize("command", [
+    "sed 's/a/b/' f",
+    "sed -n -e 's/a/b/p' f > g",
+    "sed -E 's/a+/b/' f",
+    "sed -s p f g",
+    "sed -n '/-i/p' f",
+    "sed -e '-i' f",
+    "sed --expression='s/i/j/' f",
+    "sed --regexp-extended 's/i+/j/' f",
+    "sed -- 's/a/b/' f",
+    "date '+%Y-%m-%d %H:%M %z' | sed -E 's/([0-9]{2})$/:\\1/'",
+    "gsed 's/a/b/' f",
+    "perl -pe 's/a/b/' f",
+    "perl -ne 'print if /-i/' f",
+    "perl -Mstrict -e 'print 1'",
+    "perl -we 'print qq(i)'",
+    "perl script.pl -i",
+    "grep -i foo f",
+    "sort -i f",
+    "echo 'sed -i is blocked'",
+    "cat <<'EOF'\nsed -i 's/a/b/' f\nEOF",
+    "sedan -i f",
+    "echo sed -i",
+])
+def test_plain_sed_perl_and_mentions_of_sed_i_are_allowed(main_repo, command):
+    assert_allowed(guard(command, main_repo))
+
+
+def test_a_commit_message_that_mentions_sed_i_is_allowed(agent_repo):
+    assert_allowed(guard('git commit -m "docs: sed -i is blocked, perl -pi too"', agent_repo))

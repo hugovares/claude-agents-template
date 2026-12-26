@@ -63,6 +63,15 @@ def test_session_metrics_script_is_installed_executable(tmp_path):
     assert result.stdout.splitlines()[0].startswith("date,topic,card,")
 
 
+def test_check_session_log_script_is_installed_executable_and_runs(tmp_path):
+    install(tmp_path)
+    script = tmp_path / "scripts" / "check-session-log.py"
+    assert script.read_text() == (REPO_ROOT / "scripts" / "check-session-log.py").read_text()
+    assert script.stat().st_mode & 0o111
+    result = subprocess.run([sys.executable, str(script), str(tmp_path / "SESSION_LOG.md")], capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr  # a fresh log has no entry yet
+
+
 def test_qa_checkout_script_is_installed_executable(tmp_path):
     install(tmp_path)
     script = tmp_path / "scripts" / "qa-checkout.sh"

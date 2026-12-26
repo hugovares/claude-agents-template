@@ -48,7 +48,12 @@ proven or decided off this machine — one line per item, before `Metrics:`:
   call they made (a gate answer, an accepted risk, a scope cut, accepting a
   platform proof).
 These two fields and the `human:` values below are the only parts of a past
-entry anyone edits later, and only the human does.
+entry anyone edits later, and only the human does. `scripts/check-session-log.py
+--session` checks the entry just written (the session runs it before its end
+checkpoint: every `Human proof:` value, `post_delivery_fixes` and `review_escaped`
+are exactly `human:`; a `pending-platform-proof` outcome has a proof line); the
+default mode checks the format of every entry and never rejects what a human
+filled in.
 
 Metrics — same fields in every entry, so runs of the same card compare
 (`scripts/session-metrics.py` prints them as a table, `--csv` as CSV):

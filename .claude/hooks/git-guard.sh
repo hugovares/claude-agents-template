@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # PreToolUse hook for the Bash tool (git-guard, formerly commit-guard): guards git and gh, and
-# also terraform and tofu. Policies (POLICIES below):
+# also terraform, tofu and in-place stream edits (sed -i, perl -i). Policies (POLICIES below):
 # - agent/* branches only (created by the human): git commit, cherry-pick, revert, am, and
 #   reset --hard/--soft/--keep/--merge. commit --amend, -n/--no-verify and -c core.hooksPath
 #   are blocked on every branch.
@@ -25,6 +25,12 @@
 #   plain text are human-only too: state pull, output -json/-raw, show -json (plain output and
 #   show mask sensitive values). Everything else (init, plan, plan -destroy, validate, fmt, show,
 #   output, state list/show, workspace list/show, ...) is allowed.
+# - in-place edits, on every branch (CLAUDE.md §2: the flags differ between GNU and macOS):
+#   sed/gsed -i/-i.bak/-ni/-Ei/--in-place[=SUF] (and unambiguous abbreviations), perl -i/-pi/
+#   -i.bak, wherever the option sits. Use the Edit tool, or read-modify-write
+#   (`sed ... f > f.tmp && mv f.tmp f`). Plain sed/perl without -i is allowed. They live in this
+#   hook, not a sibling, because the parser below (heredocs, cd, -C, bash -c, eval, $( ), prefixes)
+#   is what finds them; a second hook would copy it and drift.
 # Guarded commands are caught in every form the parser recognizes — permissions.deny only
 # matches the literal text `git checkout ...`, so `git -C . checkout` or `cd x && git checkout`
 # slip past it; git push and gh pr create have no deny entry at all (it would also block their
@@ -60,11 +66,14 @@
 #   recovers it; git stash has no policy;
 # - a heredoc piped into a shell (cat <<EOF | bash): its body is dropped as data;
 # - gh: only `gh <group> <command>` and `gh api` with flags before/between them.
+# - sed/perl in-place edits through xargs or find -exec (runtime indirection, like the rest), and
+#   in-place edits written in other languages;
 # - terraform/tofu: only the binaries themselves (bare or full path, global options such as
 #   -chdir=DIR before the subcommand). Not covered: provider CLIs that change the same
 #   infrastructure (vercel, neonctl, aws, ...), terragrunt, scripts/Makefiles/aliases that call
 #   terraform indirectly, and expressions that unmask secrets inside terraform console.
 #
+# In-place editors: the fast path also lets sed/gsed/perl through to the parser.
 # To guard more subcommands later, add an entry to POLICIES (TF_POLICIES for terraform/tofu)
 # below and the name to the fast-path pattern; the parser stays as is.
 set -uo pipefail
@@ -80,7 +89,9 @@ re_am='[[:space:]]am([[:space:]"\\]|$)'
 re_gh='(^|[[:space:]"/;&|(`]|\\[nt])gh([[:space:]"\\]|$)'
 # terraform/tofu: whole words, same boundaries as gh ("terraforming" or "tofu-x" don't match).
 re_tf='(^|[[:space:]"/;&|(`]|\\[nt])(terraform|tofu)([[:space:]"\\]|$)'
-if ! [[ $input =~ $re_names || $input =~ $re_am || $input =~ $re_gh || $input =~ $re_tf ]]; then
+# sed/gsed/perl: same boundaries ("sedan" or "perlite" don't match).
+re_ed='(^|[[:space:]"'"'"'/;&|(`]|\\[nt])(g?sed|perl)([[:space:]"\\]|$)'
+if ! [[ $input =~ $re_names || $input =~ $re_am || $input =~ $re_gh || $input =~ $re_tf || $input =~ $re_ed ]]; then
   exit 0
 fi
 
@@ -498,6 +509,76 @@ TF_POLICIES: dict[str, Callable[[GitCall], list[str]]] = {
 }
 
 
+# ---------- in-place editors: sed -i, perl -i ----------
+
+SED_LONG_WITH_VALUE = ("expression", "file", "line-length")
+
+
+def sed_in_place(args: list[str]) -> bool:
+    """Whether sed's options (anywhere before `--`: GNU reads them after the script too) ask -i."""
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        i += 1
+        if arg == "--":
+            break
+        if arg.startswith("--"):
+            name, has_value, _ = arg[2:].partition("=")
+            if name and "in-place".startswith(name):
+                return True
+            if not has_value and any(full == name or (len(name) >= 3 and full.startswith(name))
+                                     for full in SED_LONG_WITH_VALUE):
+                i += 1
+        elif arg.startswith("-") and arg != "-":
+            for j, ch in enumerate(arg[1:], 1):
+                if ch == "i":  # the rest of the word is the backup suffix
+                    return True
+                if ch in "efl":  # takes a value: the rest of the word, or the next word
+                    i += j == len(arg) - 1
+                    break
+    return False
+
+
+PERL_ATTACHED_ARG = set("IMmFxCdDV")
+
+
+def perl_in_place(args: list[str]) -> bool:
+    """Whether perl's switches (up to the script or -e code) include -i."""
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        i += 1
+        if arg == "--" or arg == "-" or not arg.startswith("-"):
+            break
+        if arg.startswith("--"):
+            continue
+        for j, ch in enumerate(arg[1:], 1):
+            if ch == "i":
+                return True
+            if ch in "eE" or ch in PERL_ATTACHED_ARG:  # the rest of the word is code or an argument
+                i += j == len(arg) - 1 and ch in "eEI"
+                break
+    return False
+
+
+def inplace_tool(word: str) -> str | None:
+    base = word.rsplit("/", 1)[-1]
+    return {"sed": "sed", "gsed": "sed", "perl": "perl"}.get(base)
+
+
+def parse_inplace(words: list[str], cwd: str | None) -> GitCall | None:
+    tool = inplace_tool(words[0])
+    found = sed_in_place(words[1:]) if tool == "sed" else perl_in_place(words[1:]) if tool == "perl" else False
+    return GitCall(f"{tool} -i", words[1:], {}, cwd) if found else None
+
+
+def inplace_policy(call: GitCall) -> list[str]:
+    return [f"{call.subcommand} is blocked for every agent: in-place stream edits are forbidden "
+            f"(CLAUDE.md §2: the flags differ between GNU and macOS). Use the Edit tool for the "
+            f"change, or an explicit read-modify-write: `sed ... f > f.tmp && mv f.tmp f`. "
+            f"sed/perl without -i stay allowed."]
+
+
 HUMAN_ONLY = ["checkout", "switch", "merge", "rebase", "pull", "commit-tree", "update-ref"]
 HUMAN_ONLY_GH = ["gh pr ready", "gh pr merge", "gh release create", "gh repo sync"]
 AGENT_BRANCH_ONLY = ["cherry-pick", "revert", "am"]
@@ -512,6 +593,8 @@ POLICIES: dict[str, Callable[[GitCall], list[str]]] = {
     "gh api": gh_api_policy,
     "gh pr create": gh_pr_create_policy,
     "gh pr review": gh_pr_review_policy,
+    "sed -i": inplace_policy,
+    "perl -i": inplace_policy,
     **{sub: human_only(f"git {sub}") for sub in HUMAN_ONLY},
     **{sub: agent_branch_only(f"git {sub}") for sub in AGENT_BRANCH_ONLY},
     **{cmd: human_only(cmd) for cmd in HUMAN_ONLY_GH},
@@ -757,6 +840,10 @@ def find_git_calls(command: str, cwd: str | None, depth: int = 0) -> list[GitCal
             call = parse_gh(words, cwd)
             if call and call.subcommand in POLICIES:
                 calls.append(call)
+        elif inplace_tool(head):
+            call = parse_inplace(words, cwd)
+            if call:
+                calls.append(call)
         elif tf_tool(head):
             call = parse_tf(words, cwd)
             if call and call.subcommand in POLICIES:
@@ -787,6 +874,10 @@ def main() -> int:
                 re.search(rf"(?<![\w-]){re.escape(s)}(?![\w-])", text) for s in TF_POLICIES):
             print(f"git-guard: blocked — could not parse the command ({exc}) and it mentions a "
                   f"guarded terraform/tofu subcommand. Rewrite it so it parses.", file=sys.stderr)
+            return 2
+        if re.search(r"\b(g?sed|perl)\b", text) and re.search(r"(?<![\w-])(-[A-Za-z0-9]*i|--i[a-z-]*)", text):
+            print(f"git-guard: blocked — could not parse the command ({exc}) and it mentions sed/perl "
+                  f"with an in-place flag. Rewrite it so it parses (and use the Edit tool).", file=sys.stderr)
             return 2
         return 0
     problems: list[str] = []

@@ -157,3 +157,46 @@ def test_reusable_workflow_jobs_are_not_asked_for_a_timeout(tmp_path):
     (tmp_path / ".github" / "workflows" / "w.yml").write_text(
         "on: push\npermissions: {}\njobs:\n  call:\n    uses: ./.github/workflows/other.yml\n")
     assert violations(str(tmp_path)) == []
+
+
+def test_a_secret_job_without_the_dependabot_gate_is_reported():
+    (found,) = violations(str(FIXTURES / "no_dependabot_gate"))
+    assert found["id"] == "PIPE-WFSEC-04" and found["line"] == "9"  # the job's `if:`
+    assert "Dependabot" in found["message"]
+
+
+def test_the_dependabot_gate_must_use_the_pr_author_not_the_actor(tmp_path):
+    text = (FIXTURES / "no_dependabot_gate" / ".github" / "workflows" / "plan.yml").read_text().replace(
+        "repository\n", "repository &&\n      github.actor != 'dependabot[bot]'\n", 1)
+    (tmp_path / ".github" / "workflows").mkdir(parents=True)
+    (tmp_path / ".github" / "workflows" / "plan.yml").write_text(text)
+    assert {v["id"] for v in violations(str(tmp_path))} == {"PIPE-WFSEC-04"}
+
+
+# ---------- --require-workflows ----------
+
+def test_require_workflows_on_an_empty_tree_is_an_error():
+    result = run("--require-workflows", str(FIXTURES / "empty"))
+    assert result.returncode == 1 and result.stdout == ""
+    assert "error: no workflow found under" in result.stderr
+
+
+def test_require_workflows_on_a_wrong_path_is_an_error(tmp_path):
+    assert run("--require-workflows", str(tmp_path / "nope")).returncode == 1
+
+
+def test_require_workflows_json_reports_the_error_and_exits_one():
+    result = run("--require-workflows", "--json", str(FIXTURES / "empty"))
+    assert result.returncode == 1
+    assert any("no workflow found" in e for e in json.loads(result.stdout)["errors"])
+
+
+def test_require_workflows_with_workflows_behaves_as_before():
+    result = run("--require-workflows", str(FIXTURES / "clean"))
+    assert result.returncode == 0 and result.stdout == ""
+    assert run("--require-workflows", str(FIXTURES / "pr_target")).returncode == 0  # violations never change the exit code
+
+
+def test_without_the_flag_an_empty_tree_still_exits_zero():
+    assert run(str(FIXTURES / "empty")).returncode == 0
+    assert json.loads(run("--json", str(FIXTURES / "empty")).stdout)["errors"] == []

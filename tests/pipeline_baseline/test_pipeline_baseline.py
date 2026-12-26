@@ -23,6 +23,7 @@ AREAS = {"GATE", "WFSEC", "IAC", "DEPLOY", "REVIEW", "MAIN", "OBS", "COST"}
 # Names that identify the real project the examples were generalized from, or a vendor stack.
 FORBIDDEN = re.compile(r"virah|hugovares|storelab|vercel|neon|sentry|INFRA-0|team_[0-9a-zA-Z]{6,}", re.IGNORECASE)
 DRAFT_GATE = "github.event.pull_request.draft == false"
+DEPENDABOT_GATE = "github.event.pull_request.user.login != 'dependabot[bot]'"
 
 
 def _load_checker():
@@ -143,6 +144,8 @@ def mutate(name: str, change) -> tuple[dict, str]:
     ("terraform.yml", lambda w, t: w["jobs"]["plan"]["steps"][0]["with"].pop("persist-credentials"), "PIPE-WFSEC-03"),
     ("terraform.yml", lambda w, t: w["jobs"]["plan"].pop("if"), "PIPE-WFSEC-04"),
     ("terraform.yml", lambda w, t: w["jobs"]["plan"].update({"if": DRAFT_GATE}), "PIPE-WFSEC-04"),
+    ("terraform.yml", lambda w, t: w["jobs"]["plan"].update({"if": w["jobs"]["plan"]["if"].replace(DEPENDABOT_GATE, "true")}), "PIPE-WFSEC-04"),
+    ("claude-review.yml", lambda w, t: w["jobs"]["review"].update({"if": w["jobs"]["review"]["if"].replace(DEPENDABOT_GATE, "true")}), "PIPE-WFSEC-04"),
     ("terraform.yml", lambda w, t: t + "\n      - run: terraform apply -auto-approve\n", "PIPE-IAC-02"),
     ("terraform.yml", lambda w, t: t + "\n      - run: tofu -chdir=infra destroy\n", "PIPE-IAC-02"),
     ("claude-review.yml", lambda w, t: w["jobs"]["review"].pop("if"), "PIPE-WFSEC-04"),
@@ -220,3 +223,36 @@ def test_contract_schema_and_context_template_know_the_pipeline_field():
     assert "docs/pipeline-baseline.md" in template and "does not create a CI/CD pipeline" not in template
     claude_md = (REPO_ROOT / "CLAUDE.md").read_text()
     assert "doesn't create a CI/CD pipeline" not in claude_md and "docs/pipeline-baseline.md" in claude_md
+
+
+def test_secret_jobs_of_the_examples_carry_the_same_draft_fork_and_dependabot_condition():
+    conditions = []
+    for name, job in (("terraform.yml", "plan"), ("claude-review.yml", "review")):
+        workflow, _ = load(WORKFLOWS_DIR / name)
+        conditions.append(" ".join(str(workflow["jobs"][job]["if"]).split()))
+    assert conditions[0] == conditions[1]
+    assert DEPENDABOT_GATE in conditions[0] and DRAFT_GATE in conditions[0]
+
+
+def test_baseline_explains_the_dependabot_condition_and_the_require_workflows_gate():
+    text = (REPO_ROOT / "docs" / "pipeline-baseline.md").read_text()
+    assert DEPENDABOT_GATE in text and "github.actor" in text
+    assert "--require-workflows" in text
+
+
+def test_examples_use_the_current_action_majors():
+    text = "".join(p.read_text() for p in WORKFLOWS_DIR.glob("*.yml"))
+    for old in ("actions/checkout@v5", "actions/setup-node@v5", "actions/setup-python@v6"):
+        assert old not in text
+    for current in ("actions/checkout@v7", "actions/setup-node@v7", "actions/setup-python@v7"):
+        assert current in text
+
+
+RUBRIC = "is code: rate a defect by the impact of executing it, not as documentation"
+
+
+def test_executed_or_instructing_text_is_rated_as_code_by_both_reviewers():
+    for path in (REPO_ROOT / ".claude" / "agents" / "code-reviewer.md", WORKFLOWS_DIR / "claude-review.yml"):
+        text = " ".join(path.read_text().replace("#", " ").split())
+        assert RUBRIC in text, path
+        assert "MAJOR" in text.split(RUBRIC)[1][:400] and "BLOCKER" in text.split(RUBRIC)[1][:400], path

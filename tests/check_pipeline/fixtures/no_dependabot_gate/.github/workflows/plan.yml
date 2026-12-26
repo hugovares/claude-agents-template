@@ -1,0 +1,20 @@
+name: Plan
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  plan:
+    # Draft and fork gates, but no Dependabot gate: Dependabot runs get no secrets, so this fails red.
+    if: >-
+      github.event.pull_request.draft == false &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TOKEN: ${{ secrets.IAC_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: echo planning

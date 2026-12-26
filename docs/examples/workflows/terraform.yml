@@ -41,7 +41,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: hashicorp/setup-terraform@v3
@@ -58,10 +58,14 @@ jobs:
   plan:
     # Fork pull requests get no secrets, so the plan is skipped for them. Draft PRs never run
     # this job: the human reviews the diff (workflows included) and marks the PR ready, which is
-    # the approval to run with the credentials below (PIPE-WFSEC-04).
+    # the approval to run with the credentials below (PIPE-WFSEC-04). Dependabot pull requests
+    # get no repository secrets either, so the job would only fail red: they are skipped too, by
+    # the PR author (not github.actor), as in claude-review.yml. A human push to a Dependabot
+    # branch is skipped as well.
     if: >-
       github.event.pull_request.draft == false &&
-      github.event.pull_request.head.repo.full_name == github.repository
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]'
     needs: validate
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -71,7 +75,7 @@ jobs:
       # token (PIPE-IAC-03/-05), widen it here, in this job only, and say why in a comment.
       pull-requests: write
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: hashicorp/setup-terraform@v3

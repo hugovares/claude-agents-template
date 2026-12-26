@@ -23,7 +23,9 @@ jobs:
   review:
     # Skip drafts (they run when marked ready_for_review). Skip fork PRs: repository secrets are
     # not available to them, and this workflow deliberately does not use pull_request_target,
-    # so the review is simply not run for forks.
+    # so the review is simply not run for forks. Dependabot pull requests get no repository
+    # secrets either, so they are skipped by the PR author (not github.actor): a human push to a
+    # Dependabot branch is skipped as well (PIPE-WFSEC-04).
     if: >-
       github.event.pull_request.draft == false &&
       github.event.pull_request.head.repo.full_name == github.repository &&
@@ -39,7 +41,7 @@ jobs:
       # Needed only to post review comments.
       pull-requests: write
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           # Full history so the agent can read the base and the PR branch diff.
           fetch-depth: 0
@@ -83,6 +85,11 @@ jobs:
             - MINOR: a small deviation in the four areas with no risk.
             - DOUBT: needs human judgement; state both sides. Never a blocker.
             Do not inflate severity and do not pad: no finding for code you did not read.
+            Text that is executed or that instructs an agent (prompts, skills, recipes,
+            scripts inside workflows) is code: rate a defect by the impact of executing
+            it, not as documentation. A prompt that weakens a security rule it is meant
+            to enforce is MAJOR; a recipe that lets repository text reach a shell
+            unquoted is BLOCKER.
 
             Never quote a secret, a token or a personal data value in a comment or
             finding: cite only the file:line and the kind of data.

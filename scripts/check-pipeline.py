@@ -6,7 +6,7 @@ Only the core rules that can be read from the workflow text or YAML are checked 
   PIPE-WFSEC-01  top-level `permissions` set, and none of them a write scope
   PIPE-WFSEC-02  no `pull_request_target` trigger
   PIPE-WFSEC-03  `actions/checkout` in a job with secrets or a write token: persist-credentials false
-  PIPE-WFSEC-04  a job with secrets on `pull_request` skips drafts and forks
+  PIPE-WFSEC-04  a job with secrets on `pull_request` skips drafts, forks and Dependabot PRs
   PIPE-WFSEC-06  every job sets `timeout-minutes`
   PIPE-WFSEC-08  no `${{ ... }}` expression inside a `run` script
   PIPE-IAC-02    no terraform/tofu apply or destroy in a workflow
@@ -18,12 +18,15 @@ Everything else in the baseline needs judgement or evidence outside the workflow
 git, plan output, the absence of a scanner, ...): that is the /assess-pipeline skill's job, not this
 script's. `checked` and `not_checked_core` in the --json output say which is which.
 
-Usage: check-pipeline.py [--json] [PATH ...]
+Usage: check-pipeline.py [--json] [--require-workflows] [PATH ...]
   PATH  a project root (its .github/workflows/*.yml|*.yaml), a directory of workflow files, or a
         workflow file. Default: the current directory.
 Output: one line per violation, `file:line: PIPE-ID: problem`; --json prints one JSON object.
-Exit code: 0 always — it reports, it never blocks (2 only for an unknown option). A workflow that
-cannot be parsed is reported on stderr (and under `errors` in --json), not as a violation.
+Exit code: 0 — it reports, it never blocks (2 for an unknown option). A workflow that cannot be
+parsed is reported on stderr (and under `errors` in --json), not as a violation. One exception:
+--require-workflows turns "no workflow found" into an error (exit 1, also under `errors`). A CI gate
+must pass it: without it a wrong path finds nothing and the gate passes vacuously. The default
+stays quiet for projects that have no CI yet.
 """
 from __future__ import annotations
 
@@ -48,6 +51,8 @@ NOT_CHECKED_CORE = ["PIPE-IAC-01", "PIPE-IAC-06", "PIPE-DEPLOY-02", "PIPE-OBS-02
 APPLY_RE = re.compile(r"\b(terraform|tofu)\b[^\n]*\b(apply|destroy)\b", re.IGNORECASE)
 DRAFT_GATE = "github.event.pull_request.draft == false"
 FORK_GATE = "github.event.pull_request.head.repo.full_name == github.repository"
+# GitHub passes no repository secrets to Dependabot-triggered runs. The PR author, not github.actor.
+DEPENDABOT_GATE = "github.event.pull_request.user.login != 'dependabot[bot]'"
 WRITE_TOKENS = ("write", "write-all")
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 SAFE_BASH_RE = re.compile(r"Bash\(gh pr (comment|diff|view):\*\)")
@@ -175,9 +180,9 @@ def check_workflow(workflow: dict, text: str, file: str = "<workflow>") -> list[
                         f"job {name} checks out with credentials and uses secrets or a write token")
         if "pull_request" in on and secrets:
             gate = str(job.get("if", ""))
-            if DRAFT_GATE not in gate or FORK_GATE not in gate:
+            if DRAFT_GATE not in gate or FORK_GATE not in gate or DEPENDABOT_GATE not in gate:
                 add("PIPE-WFSEC-04", lines.of("jobs", name, "if") if "if" in job else job_line,
-                    f"job {name} uses secrets on pull_request without the draft and fork gate")
+                    f"job {name} uses secrets on pull_request without the draft, fork and Dependabot gate")
         check_secret_scan(workflow, name, job, lines, add)
         if "pull_request" in on:
             check_ai_reviewer(workflow, name, job, lines, add)
@@ -261,7 +266,7 @@ def workflow_files(paths: list[str]) -> list[Path]:
     return files
 
 
-def run(paths: list[str]) -> dict:
+def run(paths: list[str], require_workflows: bool = False) -> dict:
     violations: list[Violation] = []
     errors: list[str] = []
     files = workflow_files(paths)
@@ -270,6 +275,8 @@ def run(paths: list[str]) -> dict:
             violations += check_text(path.read_text(encoding="utf-8"), str(path))
         except (yaml.YAMLError, ValueError, OSError, UnicodeDecodeError) as exc:
             errors.append(f"{path}: cannot read as a workflow: {str(exc).splitlines()[0] if str(exc) else type(exc).__name__}")
+    if require_workflows and not files:
+        errors.append(f"no workflow found under {', '.join(paths)}")
     violations.sort(key=lambda v: (v.file, v.line, v.id))
     return {"workflows": [str(p) for p in files], "violations": [asdict(v) for v in violations],
             "errors": errors, "checked": CHECKED, "not_checked_core": NOT_CHECKED_CORE}
@@ -278,16 +285,21 @@ def run(paths: list[str]) -> dict:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Check workflows against the core rules of docs/pipeline-baseline.md.")
     parser.add_argument("paths", nargs="*", default=["."], help="project root, workflow directory or file (default: .)")
+    parser.add_argument("--require-workflows", action="store_true",
+                        help="fail (exit 1) when no workflow file is found: use it in a CI gate")
     parser.add_argument("--json", action="store_true", help="print one JSON object instead of one line per violation")
     args = parser.parse_args(argv)
-    result = run(args.paths)
+    result = run(args.paths, args.require_workflows)
+    missing = args.require_workflows and not result["workflows"]
     if args.json:
         print(json.dumps(result, indent=2))
-        return 0
+        return 1 if missing else 0
     for violation in result["violations"]:
         print(Violation(**violation))
     for error in result["errors"]:
-        print(f"check-pipeline: {error}", file=sys.stderr)
+        print(f"check-pipeline: {'error: ' if missing else ''}{error}", file=sys.stderr)
+    if missing:
+        return 1
     if not result["workflows"]:
         print("check-pipeline: no workflow files found", file=sys.stderr)
     else:

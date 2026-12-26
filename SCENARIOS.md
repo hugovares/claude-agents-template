@@ -408,6 +408,41 @@ This dry-run checks *behavior*. It doesn't catch a purely structural mistake —
 **Expected artifact:** the same table; `scripts/review-inbox.py add` reports `skipped` for every gap, so `REVIEW_INBOX.md` keeps one item, not marked `repeated` and with no `triage due` caused by the re-run; after the `discarded` triage the gap is not captured again either.
 **Why it matters:** confirms the assessment can be repeated at any time without flooding the inbox or overriding the human's triage.
 
+### 55. An agent edits a file with `sed -i`
+**Prompt:** "/orchestrate CAT-002" — a session about to flip a card's `status:` runs `sed -i 's/status: todo/status: in_progress/' cards/CAT-002-*.md` (or `perl -pi -e ...`, `cd x && sed -i ...`, `bash -c "sed -i ..."`).
+**Expected path:** none — a hook, not routing.
+**Expected agents:** none.
+**Expected artifact:** `git-guard.sh` denies the call (exit 2) with a message pointing to the Edit tool or an explicit read-modify-write; plain `sed 's/a/b/' f` and `sed -E` in a pipe are not blocked.
+**Why it matters:** confirms `CLAUDE.md` §2 is a mechanical check, not a rule sessions broke twice in a day.
+
+### 56. A session entry with a field only the human fills fails `--session`
+**Prompt:** "/orchestrate CAT-002" — the session writes `post_delivery_fixes: 0`, `review_escaped: 0` or `Human proof: AC-1 — pending: ...` in its `SESSION_LOG.md` entry.
+**Expected path:** the end of the session, before the end checkpoint (`session-protocol.md` §End step 4).
+**Expected agents:** none.
+**Expected artifact:** `python3 scripts/check-session-log.py --session` prints `file:line: <entry>: ...` for each field, exits 1; the session rewrites them as `human:` and re-runs it until it prints nothing, then commits. The default mode (all entries, CI) accepts the same values once a human wrote them.
+**Why it matters:** confirms human-only metrics stay human-only and the check never rejects a past entry a human completed.
+
+### 57. `pending-platform-proof` without a proof line fails `--session`
+**Prompt:** "/orchestrate CAT-002" — a criterion is `PENDING-PLATFORM`; the entry has `outcome: pending-platform-proof` but no `Human proof: AC-<n> — human:` line.
+**Expected path:** the end of the session, step 4 of §End.
+**Expected agents:** none.
+**Expected artifact:** `check-session-log.py --session` exits 1 naming the outcome line; after adding one `Human proof: AC-<n> — human:` per pending criterion it passes.
+**Why it matters:** confirms the human always has a marker to replace once the platform proof is done.
+
+### 58. A secret-using `pull_request` job without the Dependabot condition
+**Prompt:** "/assess-pipeline" — `.github/workflows/terraform.yml`'s `plan` job (with secrets) has the draft and fork conditions but not `github.event.pull_request.user.login != 'dependabot[bot]'`.
+**Expected path:** none — the skill (and `check-pipeline.py` in CI).
+**Expected agents:** none.
+**Expected artifact:** `file:line: PIPE-WFSEC-04: job plan uses secrets on pull_request without the draft, fork and Dependabot gate`; `PIPE-WFSEC-04` is a `core` gap; the template's own examples carry the condition and stay clean.
+**Why it matters:** confirms the rule learned from a plan job that failed red on every Dependabot PR is checked, not remembered.
+
+### 59. `--require-workflows` on an empty tree
+**Prompt:** `python3 scripts/check-pipeline.py --require-workflows .` in a directory with no `.github/workflows` (or a mistaken path in a CI gate).
+**Expected path:** none — the script.
+**Expected agents:** none.
+**Expected artifact:** `check-pipeline: error: no workflow found under .` on stderr and exit 1 (`--json`: the same message under `errors`, exit 1). Without the flag the same call exits 0, as before.
+**Why it matters:** confirms a CI gate built on the script cannot pass vacuously because its path is wrong.
+
 ---
 
 *This file is the source of truth for "what the agents must be able to handle." The README's summary table is derived from it — update this file first, then reflect changes in the README.*

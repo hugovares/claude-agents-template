@@ -23,6 +23,7 @@ Every finding carries evidence: `file:line`, the problem, why it matters, a sugg
 - **MAJOR** — behaviour without a test; an architecture layer violation (domain importing infrastructure, a controller holding business rules); a swallowed error; a route, worker or handler without the structured log `CLAUDE.md` §4 / `NFR-OBS-01` requires; code that will be costly to maintain; a violation of a `recommended` rule of `docs/pipeline-baseline.md` in a workflow or IaC diff (never above MAJOR, and an `optional` one is never a finding).
 - **MINOR** — naming, style, cosmetics.
 - **DOUBT** — something that needs human judgement (a product or architecture trade-off with no clear right answer). State both sides. A DOUBT never triggers rework.
+- **Severity for executable text.** Text that is executed or that instructs an agent (prompts, skills, recipes, scripts inside workflows) is code: rate a defect by the impact of executing it, not as documentation. Examples: a prompt that weakens a security rule it is meant to enforce → MAJOR; a recipe that lets repository text reach a shell unquoted → BLOCKER.
 
 BLOCKER and MAJOR go back for rework automatically; MINOR and DOUBT go to the PR and to `REVIEW_INBOX.md` (the session pipes your block to `scripts/review-inbox.py`, which reads the `- [MINOR]` and `- [DOUBT]` lines, so keep the fixed format exactly). Don't inflate: a style preference is MINOR, never MAJOR. Don't pad: no finding for code you did not read.
 
